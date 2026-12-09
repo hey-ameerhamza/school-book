@@ -201,10 +201,20 @@ async function handlePracticeAnswer(request) {
   };
 }
 
-module.exports = async function handler(request, response) {
-  const pathParts = Array.isArray(request.query.path) ? request.query.path : [];
-  const pathname = "/" + pathParts.join("/");
+function getApiPath(request) {
+  const routePath = request.query && request.query.path;
+  if (Array.isArray(routePath)) return "/" + routePath.join("/");
+  if (typeof routePath === "string" && routePath) {
+    return "/" + routePath.split("/").filter(Boolean).join("/");
+  }
 
+  const requestUrl = typeof request.url === "string" ? request.url : "/";
+  const pathname = new URL(requestUrl, "https://schoolbook.invalid").pathname;
+  return "/" + pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean).join("/");
+}
+
+module.exports = async function handler(request, response) {
+  const pathname = getApiPath(request);
   if (request.method === "GET" && pathname === "/status") {
     sendJson(response, 200, { available: true, model });
     return;
