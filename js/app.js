@@ -720,7 +720,7 @@ fetch(CFG.api.status, { cache: "no-store" }).then((r) => {
   return r.json();
 }).then((s) => {
   updateApiStatus(
-    SBApi.getKey() ? `Key saved in this browser · ${s.model || "Gemini"}` : `Add your Gemini API key · ${s.model || "Gemini"}`,
+    SBApi.getKey() ? `Key saved in this browser · ${s.model || "Gemini"}` : `Add your Gemini API key!`,
     ""
   );
 }).catch(() => updateApiStatus("Server unavailable. Start the SchoolBook server and reload.", "error"));
