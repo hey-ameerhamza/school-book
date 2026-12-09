@@ -38,7 +38,7 @@ No package installation or server API key is required. To use AI features, add y
 
 1. Push the project to GitHub.
 2. Import the repository in Vercel and choose the project root.
-3. Vercel should detect Node.js automatically. Keep the default build settings; this project has no framework build step.
+3. Keep the repository root as the project root. `vercel.json` selects Vercel's **Other** preset, serves static files from the repository root, and leaves `/api/*` to the serverless function.
 4. Add `GEMINI_MODEL` only if you want to override the default `gemini-3.5-flash-lite` model.
 5. Deploy. Vercel provides HTTPS automatically. Do not add a Gemini API key to Vercel environment variables.
 
