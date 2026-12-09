@@ -1,12 +1,20 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const {
+  HttpError: GeminiHttpError,
+  callGemini,
+  getApiKey,
+  limitText,
+  model,
+  parseModelJson,
+  requiredText
+} = require("./lib/gemini");
 
 const port = Number(process.env.PORT || 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error("PORT must be a whole number between 1 and 65535.");
 }
-const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const root = __dirname;
 const maxBodyBytes = 1_000_000;
 const rateWindowMs = 60_000;
@@ -86,93 +94,6 @@ function checkRateLimit(request, response) {
   response.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
   sendJson(response, 429, { error: "Too many requests. Please wait a minute and try again." });
   return false;
-}
-
-function getApiKey(request) {
-  const key = request.headers["x-gemini-api-key"];
-  if (typeof key !== "string" || !/^[\x21-\x7e]{8,512}$/.test(key)) {
-    throw new HttpError(401, "Add a valid Gemini API key in Settings and try again.");
-  }
-  return key;
-}
-
-function limitText(value, maxLength) {
-  if (typeof value !== "string") return "";
-  return value.trim().slice(0, maxLength);
-}
-
-function parseModelJson(text) {
-  const clean = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  try {
-    const value = JSON.parse(clean);
-    if (!value || Array.isArray(value) || typeof value !== "object") {
-      throw new Error("Expected an object");
-    }
-    return value;
-  } catch {
-    throw new HttpError(502, "The AI returned an unreadable response. Please try again.");
-  }
-}
-
-async function callGemini(apiKey, prompt, maxOutputTokens) {
-  let response;
-  try {
-    response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model) + ":generateContent",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-store",
-          "x-goog-api-key": apiKey
-        },
-        cache: "no-store",
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens
-          }
-        })
-      }
-    );
-  } catch {
-    throw new HttpError(502, "Could not reach Gemini. Check your connection and try again.");
-  }
-
-  let data;
-  try {
-    data = await response.json();
-  } catch {
-    throw new HttpError(502, "Gemini returned an invalid response. Please try again.");
-  }
-  if (!response.ok) {
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
-      throw new HttpError(401, "Gemini rejected the request. Check that the API key is valid and enabled.");
-    }
-    if (response.status === 429) {
-      throw new HttpError(429, "Gemini rate limit reached. Please wait and try again.");
-    }
-    throw new HttpError(502, "Gemini could not complete the request. Please try again.");
-  }
-
-  const text = data.candidates?.[0]?.content?.parts
-    ?.map((part) => typeof part.text === "string" ? part.text : "")
-    .join("")
-    .trim();
-  if (!text) throw new HttpError(502, "Gemini returned no answer. Please try again.");
-  return text;
-}
-
-function requiredText(value, label, maxLength) {
-  if (typeof value !== "string") throw new HttpError(400, label + " is required.");
-  const text = value.trim();
-  if (!text) throw new HttpError(400, label + " is required.");
-  if (text.length > maxLength) {
-    throw new HttpError(400, label + " must be " + maxLength + " characters or fewer.");
-  }
-  return text;
 }
 
 async function handleGenerate(request, response) {
@@ -329,7 +250,9 @@ async function handleApi(request, response, pathname) {
     sendJson(response, 404, { error: "API endpoint not found." });
   } catch (error) {
     const status = Number.isInteger(error.statusCode) ? error.statusCode : 500;
-    const message = error instanceof HttpError ? error.message : "The request could not be completed.";
+    const message = error instanceof HttpError || error instanceof GeminiHttpError
+      ? error.message
+      : "The request could not be completed.";
     sendJson(response, status, { error: message });
   }
 }

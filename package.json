@@ -5,7 +5,8 @@
   "description": "A focused AI study workspace that turns PDFs and notes into resources you can actually use.",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "check": "node --check server.js && node --check api/[...path].js && node --check lib/gemini.js"
   },
   "engines": {
     "node": ">=18"

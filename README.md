@@ -34,6 +34,16 @@ SchoolBook is a student-built study assistant. Add a text-based PDF or paste not
 
 No package installation or server API key is required. To use AI features, add your own Gemini API key in **Settings**. The server model can optionally be changed through the `GEMINI_MODEL` process environment variable; its default is `gemini-3.5-flash-lite`. Set `PORT` to change the local port. `.env.example` documents optional process variables; the server does not load `.env` files.
 
+## Deploy on Vercel
+
+1. Push the project to GitHub.
+2. Import the repository in Vercel and choose the project root.
+3. Vercel should detect Node.js automatically. Keep the default build settings; this project has no framework build step.
+4. Add `GEMINI_MODEL` only if you want to override the default `gemini-3.5-flash-lite` model.
+5. Deploy. Vercel provides HTTPS automatically. Do not add a Gemini API key to Vercel environment variables.
+
+The [vercel.json](vercel.json) file adds security headers and `no-store` API caching. The [api/[...path].js](api/%5B...path%5D.js) serverless catch-all handles `/api/status`, chat, learning resources, key testing, and practice endpoints. Static pages and assets are deployed alongside it. Vercel has per-request serverless memory, so the included basic rate limit is suitable for demonstration and basic protection, not as a durable distributed abuse-control system.
+
 ## Gemini key and privacy
 
 The key is tested and stored in the browser, not in a server environment file. By default, SchoolBook stores it in `sessionStorage` for the current browser session. You may explicitly choose **Remember on this device**, which uses browser `localStorage`; browser storage is not a secure secret vault.
