@@ -272,7 +272,8 @@ const contentTypes = {
 
 const server = http.createServer(async (request, response) => {
   const isProduction = process.env.NODE_ENV === "production";
-  const isHttps = Boolean(request.socket.encrypted) ||
+  const isVercel = process.env.VERCEL === "1";
+  const isHttps = isVercel || Boolean(request.socket.encrypted) ||
     (process.env.TRUST_PROXY === "1" && request.headers["x-forwarded-proto"] === "https");
   if (isProduction && !isHttps) {
     sendJson(response, 426, { error: "HTTPS is required in production." });
