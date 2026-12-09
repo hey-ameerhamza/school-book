@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="SchoolBook AI-powered study workspace">
+  <meta name="description" content="A focused AI study workspace that turns PDFs and notes into resources you can actually use.">
   <title>SchoolBook — AI Study Workspace</title>
   <script src="js/theme.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -82,6 +82,15 @@
       </div>
     </header>
 
+    <nav class="site-nav" aria-label="SchoolBook pages">
+      <a href="index.html#dashboard">Home</a>
+      <a href="index.html#features">Features</a>
+      <a href="gallery.html">Gallery</a>
+      <a href="faq.html">FAQ</a>
+      <a href="team.html">Team</a>
+      <a href="index.html#about">About</a>
+    </nav>
+
     <section class="view active" id="dashboardView">
       <div class="dashboard-grid">
         <section class="welcome-card">
@@ -122,7 +131,7 @@
         <div class="material-grid" id="recentMaterials"></div>
       </section>
 
-      <section class="section-block">
+      <section class="section-block" id="features">
         <div class="section-heading"><div><p class="section-label">Quick actions</p><h2>Study tools</h2></div></div>
         <div class="quick-grid">
           <button class="quick-card" data-go="focus"><span class="quick-icon blue"><img src="icons/focus.png" alt=""></span><div><strong>Start a focus session</strong><span>Make time for deep work</span></div><span class="arrow">→</span></button>
@@ -134,6 +143,10 @@
     </section>
 
     <div id="viewContainer"></div>
+    <footer class="app-footer" id="about">
+      <p>SchoolBook is a student project built to make study materials easier to use.</p>
+      <a href="team.html">Meet the team</a>
+    </footer>
 
   </main>
 
@@ -167,6 +180,7 @@
   </div>
 
   <div class="toast" id="toast" role="status"></div>
+  <script src="js/api.js"></script>
   <script src="js/view-loader.js"></script>
 </body>
 </html>

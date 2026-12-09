@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Answers to common questions about SchoolBook, study materials, Gemini, and privacy.">
+  <title>FAQ — SchoolBook</title>
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/public.css">
+</head>
+<body class="public-page">
+  <header class="public-header">
+    <a class="public-brand" href="index.html"><img src="icons/logo.png" alt="">SchoolBook</a>
+    <nav class="public-nav" aria-label="SchoolBook pages">
+      <a href="index.html#dashboard">Home</a><a href="index.html#features">Features</a>
+      <a href="gallery.html">Gallery</a><a href="faq.html" aria-current="page">FAQ</a>
+      <a href="team.html">Team</a><a href="index.html#about">About</a>
+    </nav>
+  </header>
+  <main class="public-main">
+    <header class="public-heading">
+      <p class="eyebrow">Help and guidance</p>
+      <h1>Frequently asked questions</h1>
+      <p>Find out how SchoolBook works, where your data lives, and how to connect Gemini.</p>
+    </header>
+    <label class="sr-only" for="faqSearch">Search frequently asked questions</label>
+    <input class="faq-search" id="faqSearch" type="search" placeholder="Search questions..." autocomplete="off">
+    <div class="faq-list" id="faqList">
+      <details class="faq-item"><summary>What is SchoolBook?</summary><div class="faq-answer">SchoolBook is a student-built study workspace that turns PDFs or pasted notes into summaries, smart notes, flashcards, key points, important questions, and a material-aware AI chat.</div></details>
+      <details class="faq-item"><summary>How do I upload a PDF?</summary><div class="faq-answer">Open the dashboard, choose Add study material, select Upload PDF, and pick a text-based PDF up to 10 MB. Scanned image-only PDFs may not contain extractable text.</div></details>
+      <details class="faq-item"><summary>How do I generate study notes?</summary><div class="faq-answer">Add a PDF or paste study material and select Process material. After generation, open Smart Notes and choose notes, summary, key points, or important questions.</div></details>
+      <details class="faq-item"><summary>How do flashcards work?</summary><div class="faq-answer">SchoolBook creates question-and-answer cards from the selected material. Open Flashcards, choose the material, reveal each answer, then mark the card as known or review it again.</div></details>
+      <details class="faq-item"><summary>How can I ask questions about my material?</summary><div class="faq-answer">Set up your Gemini API key in Settings, select a material in AI Chat, and ask a question. Your selected study content and recent chat context are included in each request so you can ask follow-ups.</div></details>
+      <details class="faq-item"><summary>How do I configure my Gemini API key?</summary><div class="faq-answer">Open Settings, paste your key, and select Save API key. SchoolBook tests it before saving. AI usage counts against the quota and billing limits associated with the Google account or project for that key.</div></details>
+      <details class="faq-item"><summary>Where is my study data stored?</summary><div class="faq-answer">Your saved materials and chat history are stored in this browser's local storage. They are not written to the SchoolBook server's database.</div></details>
+      <details class="faq-item"><summary>Is my API key stored securely?</summary><div class="faq-answer">The key is sent to the SchoolBook server only in a request header and is not saved by the server. By default it is kept in session storage; if you opt in to remember it, it is saved in browser local storage, which is not a secure secret vault.</div></details>
+      <details class="faq-item"><summary>Can I use SchoolBook on mobile?</summary><div class="faq-answer">Yes. The pages and study tools use responsive layouts designed to fit mobile screens as well as tablets and desktop browsers.</div></details>
+      <details class="faq-item"><summary>How can I clear my saved data?</summary><div class="faq-answer">In Settings, choose Delete all study data to clear materials and chats, or Clear API Key to remove the saved key. These actions are separate.</div></details>
+      <p class="faq-empty" id="faqEmpty" hidden>No questions match that search.</p>
+    </div>
+    <a class="public-back" href="index.html">← Back to dashboard</a>
+  </main>
+  <footer class="public-footer">SchoolBook · A student project</footer>
+  <script src="js/faq.js"></script>
+</body>
+</html>

@@ -1,181 +1,94 @@
-<div align="center">
-
 # SchoolBook
-
 **A focused AI study workspace that turns PDFs and notes into resources you can actually use.**
 
-![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
-![CSS3](https://img.shields.io/badge/CSS3-663399?style=for-the-badge&logo=css&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=222222)
-![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Gemini](https://img.shields.io/badge/Google_Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)
+SchoolBook is a student-built study assistant. Add a text-based PDF or paste notes, then use the resulting summaries, flashcards, questions, and material-aware chat to study.
 
-</div>
+## Features
 
-## Overview
+- Extract text from PDFs and pasted material
+- Generate smart notes, summaries, key points, important questions, and flashcards
+- Ask follow-up questions about selected study material
+- Practise multiple-choice and short-answer questions
+- Track focus sessions with the timer
+- Choose System, Light, or Dark appearance
+- Store study materials and chat history in this browser
+- Browse the FAQ, project team, and application gallery
 
-SchoolBook is a beginner-friendly, browser-based study assistant inspired by NotebookLM-style workflows. Add a PDF or paste study text, then organise the material into useful learning resources and ask focused questions through an AI chat.
+## Technology
 
-The frontend remains plain HTML, CSS, and JavaScript. A small Node.js server keeps Gemini credentials private and acts as the API bridge.
-The dashboard keeps the shared shell, while each study tool's page markup lives in its matching HTML file and is loaded by `js/view-loader.js`.
+- HTML, CSS, and vanilla JavaScript
+- Node.js 18 or newer (uses the built-in `fetch`)
+- Google Gemini API
 
-## Main features
+## Run locally
 
-- Upload PDFs or paste text directly
-- Generate flashcards and study progress
-- Use focus and break timers with session tracking and immersive focus mode
-- Create concise smart notes
-- Extract key points and important questions
-- Produce topic summaries
-- Chat with follow-up questions about selected material
-- Switch between light and dark themes
-- Store materials and conversations locally in the browser
+1. Install Node.js 18 or newer.
+2. Clone this repository and open its directory.
+3. Start SchoolBook:
 
-## How it works
+   ```sh
+   npm start
+   ```
 
-```text
-Browser
-  │
-  ├── Upload or paste study material
-  ├── PDF text extraction
-  └── REST requests
-          │
-          ▼
-  Node.js API server
-          │
-          ├── Gemini API authentication
-          ├── Request caching
-          └── Gemini API
-```
+4. Open [http://localhost:3000](http://localhost:3000).
 
-Study resources are generated with one request. Extracted material is reused for chat, and generated results are cached to reduce API requests and token use.
+No package installation or server API key is required. To use AI features, add your own Gemini API key in **Settings**. The server model can optionally be changed through the `GEMINI_MODEL` process environment variable; its default is `gemini-3.5-flash-lite`. Set `PORT` to change the local port. `.env.example` documents optional process variables; the server does not load `.env` files.
+
+## Gemini key and privacy
+
+The key is tested and stored in the browser, not in a server environment file. By default, SchoolBook stores it in `sessionStorage` for the current browser session. You may explicitly choose **Remember on this device**, which uses browser `localStorage`; browser storage is not a secure secret vault.
+
+For AI requests, the browser sends the key to the SchoolBook server in an HTTP request header. The server forwards it to Google's Gemini API in the `x-goog-api-key` header and does not save it, log it, or put it in a URL. AI usage counts against the quota and billing limits associated with that key. Use HTTPS when hosting publicly. When TLS terminates at a trusted reverse proxy, set `TRUST_PROXY=1` and configure the proxy to overwrite `X-Forwarded-Proto`; production requests not confirmed as HTTPS are rejected. Study materials and chat history are stored in the browser; content sent to Gemini is processed according to Google's terms and privacy policies. Clear the API key and study data separately from Settings.
+
+## Study workflow
+
+1. Add a PDF or paste study text from the dashboard.
+2. Review generated resources in Smart Notes, Flashcards, or Important Questions.
+3. Continue the conversation in AI Chat or choose Practice Questions to answer one at a time.
+4. Use the focus timer for study sessions.
+
+## Team
+
+| Member | Role and contribution |
+| --- | --- |
+| M. Ameer Hamza | Founder, Team Lead & Developer — HTML, CSS, JavaScript development, project architecture, research, and coordination |
+| Umar Ahmad Khan | Research & Documentation — editing, research, LaTeX documentation, and project storytelling |
+| M. Waris Shah | Development & Documentation — HTML, CSS, research, and LaTeX documentation using Overleaf |
 
 ## Project structure
 
 ```text
 school-book/
-├── index.html          Dashboard and application interface
+├── index.html                 Dashboard and study workspace
+├── chat.html                  AI chat and practice view
+├── notes.html                 Generated notes view
+├── flashcards.html            Flashcards view
+├── focus.html                 Focus timer view
+├── important_notes.html       Important questions view
+├── materials.html             Study library view
+├── settings.html              Appearance, API key, and data settings
+├── faq.html                   FAQ and search
+├── team.html                  Team information
+├── gallery.html               Screenshot gallery and lightbox
 ├── css/
-│   └── style.css       Layout, components, themes, and responsiveness
+│   ├── style.css              Workspace components and themes
+│   └── public.css             Shared FAQ, team, and gallery layout
 ├── js/
-│   ├── app.js          Application state and user interactions
-│   └── theme.js        Saved theme preference
-├── server.js           Static server and secure Gemini API endpoints
-├── .env.example        Example server environment variables
-├── .gitignore          Local secrets and generated files
-└── package.json        Node.js start scripts
+│   ├── app.js                 Workspace behavior and study tools
+│   ├── api.js                 Browser key storage and API requests
+│   ├── theme.js               System, Light, and Dark theme handling
+│   ├── view-loader.js         Loads study views into the dashboard
+│   ├── faq.js                 FAQ search
+│   └── gallery.js             Screenshot lightbox
+├── icons/                     Local application icons
+├── images/                    Local profile and gallery placeholders
+├── server.js                  Static server and Gemini API bridge
+├── .env.example               Optional server process-variable reference
+└── package.json               Node.js scripts and runtime requirement
 ```
 
-## Getting started
+## Repository
 
-### Requirements
+Source code: [github.com/hey-ameerhamza/school-book](https://github.com/hey-ameerhamza/school-book)
 
-- Node.js 18 or newer
-- A Google Gemini API key
-
-### 1. Clone the project
-
-## Project Structure
-
-```
-school-book/
-|-- index.html
-|-- notes.html
-|-- flashcards.html
-|-- focus.html
-|-- important_points.html
-|-- settings.html
-|-- css/
-|   |-- style.css
-|   |-- themes.css
-|-- js/
-|   |-- main.js
-|   |-- notes.js
-|   |-- flashcards.js
-|   |-- timer.js
-|   |-- theme.js
-|-- images/
-|-- README.md
-```
-
-## Getting Started
-
-
-```bash
-git clone https://github.com/hey-ameerhamza/school-book.git
-cd school-book
-```
-
-### 2. Configure the API key
-
-Copy the example environment file:
-
-```bash
-cp .env.example .env
-```
-
-Add your key to `.env`:
-
-```env
-GEMINI_API_KEY=your_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
-PORT=3000
-```
-
-> **Security:** Never place an API key in HTML or JavaScript files. `.env` is excluded by `.gitignore` and should never be committed.
-
-### 3. Start the application
-
-
-```bash
-npm start
-```
-
-| Member | Role |
-| --- | --- |
-| **M. Ameer Hamza** | HTML, CSS, JavaScript development, team lead and research |
-| **Umar Ahmad Khan** | Editing, research, LaTeX and project storyteller |
-| **M. Waris Shah** | LaTeX (Overleaf), HTML, CSS and research |
-
-
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-## API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/api/status` | Check whether Gemini is configured |
-| `POST` | `/api/generate-learning-resources` | Generate all learning resources in one request |
-| `POST` | `/api/chat` | Answer questions about selected study material |
-
-## Efficient Gemini usage
-
-SchoolBook is designed to minimise free-quota usage:
-
-- One learning-resource request processes the material once
-- Flashcards, notes, points, summaries, and questions are returned together
-- Repeated resource requests use cached results
-- Chat prompts reuse extracted material stored on the server
-- Browser and server caches avoid sending identical requests
-- Prompt and response sizes are limited
-
-## Data and privacy
-
-- Materials and chat history are stored in browser `localStorage`
-- API calls pass through the Node.js server
-- The Gemini key is never sent to or embedded in frontend code
-- Clearing local data in Settings removes saved browser study data
-
-## Development
-
-There is no framework build step or package installation required for the frontend.
-
-```bash
-npm start
-```
-
-To stop the server, press `Ctrl+C` in the terminal.
-
-## License
-
-Add a license file before distributing or publishing this project publicly.
+The gallery currently uses local screenshot placeholders. Replace them with genuine screenshots before presenting the project.

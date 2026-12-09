@@ -11,13 +11,16 @@
 <body>
   <template data-app-view>
     <section class="view" id="chatView">
-      <div class="chat-layout">
+      <div class="chat-layout" id="chatLayout">
         <aside class="chat-sidebar">
           <p class="section-label">Study context</p>
           <select class="compact-select full" id="chatMaterial"></select>
           <button class="secondary-button full" id="newChat">+ New conversation</button>
         </aside>
-        <div class="chat-panel">
+        <div class="chat-panel" id="chatPanel">
+          <div class="chat-mode-bar">
+            <button class="secondary-button" id="practiceModeButton" type="button">Practice questions</button>
+          </div>
           <div class="chat-messages" id="chatMessages">
             <div class="chat-empty">
               <span class="ai-orb"><img src="icons/ai_chat.png" alt=""></span>
@@ -37,6 +40,24 @@
             </button>
           </form>
         </div>
+        <section class="practice-panel" id="practicePanel" hidden aria-live="polite">
+          <div class="practice-toolbar">
+            <div><p class="section-label">Active recall</p><h2>Practice Questions</h2></div>
+            <div><span id="practiceProgress">Not started</span><button class="text-button" id="chatModeButton" type="button">Back to AI Chat</button></div>
+          </div>
+          <div class="practice-content">
+            <p class="practice-status" id="practiceStatus">Choose your study material, then start a practice set.</p>
+            <h3 id="practiceQuestion"></h3>
+            <div class="practice-options" id="practiceOptions"></div>
+            <textarea id="practiceAnswer" rows="4" maxlength="1000" placeholder="Type your answer here" aria-label="Your answer" hidden></textarea>
+            <div class="practice-feedback" id="practiceFeedback" hidden></div>
+            <div class="practice-actions">
+              <button class="primary-button" id="startPractice" type="button">Start practice</button>
+              <button class="secondary-button" id="submitPracticeAnswer" type="button" disabled hidden>Check answer</button>
+              <button class="primary-button" id="nextPracticeQuestion" type="button" hidden>Next question</button>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
   </template>

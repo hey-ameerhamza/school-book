@@ -1,786 +1,737 @@
-(function () {
-  var STORAGE = "sb_study_materials";
-  var CHAT_STORAGE = "sb_chat_messages";
-  var API_COUNT = "sb_api_calls";
-  var materials = SBLoad(STORAGE, []);
-  var chatMessages = SBLoad(CHAT_STORAGE, {});
-  var activeMaterialId = null;
-  var activeUploadTab = "pdf";
-  var selectedPdfText = "";
-  var selectedPdfName = "";
-  var flashcardIndex = 0;
-  var showingAnswer = false;
-  var activeNoteTab = "smartNotes";
-  var focusMinutes = Number(SBLoad("sb_minutes", 25));
-  if (!Number.isInteger(focusMinutes) || focusMinutes < 1 || focusMinutes > 180) focusMinutes = 25;
-  var timerModes = ["focus", "short", "long"];
-  var savedTimer = SBLoad("sb_focus_timer", {}) || {};
-  var initialMode = timerModes.indexOf(savedTimer.mode) >= 0 ? savedTimer.mode : "focus";
-  var initialDuration = Number(savedTimer.duration);
-  if (!Number.isInteger(initialDuration) || initialDuration < 1 || initialDuration > 180) {
-    initialDuration = initialMode === "short" ? 5 : initialMode === "long" ? 15 : focusMinutes;
+// ==========================================
+// 1. SETTINGS (All fixed values in one place)
+// ==========================================
+const CFG = {
+  keys: {
+    mats: "sb_study_materials", chats: "sb_chat_messages", api: "sb_api_calls",
+    mins: "sb_minutes", timer: "sb_focus_timer", sessions: "sb_sessions", totalMins: "sb_focus_minutes_total"
+  },
+  api: {
+    gen: "/api/generate-learning-resources", chat: "/api/chat", status: "/api/status",
+    test: "/api/test-connection", practiceQuestions: "/api/practice/questions", practiceAnswer: "/api/practice/answer"
+  },
+  pdf: {
+    lib: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs",
+    worker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs",
+    maxBytes: 10 * 1024 * 1024, maxPages: 60, maxChars: 16000
+  },
+  timer: { focus: 25, short: 5, long: 15, min: 1, max: 180, radius: 88 },
+  views: {
+    dashboard: ["Workspace", ""], focus: ["Focus", "Focus Timer"], materials: ["Library", "My Study Materials"],
+    flashcards: ["Practice", "Flashcards"], notes: ["Resources", "Smart Notes"],
+    importantNotes: ["Revision", "Important Questions"], chat: ["Assistant", "AI Chat"], settings: ["Preferences", "Settings"]
   }
-  var timerState = {
-    mode: initialMode,
-    duration: initialDuration,
-    remaining: Number.isInteger(Number(savedTimer.remaining)) && Number(savedTimer.remaining) >= 0
-      ? Math.min(Number(savedTimer.remaining), initialDuration * 60) : initialDuration * 60,
-    running: savedTimer.running === true && Number.isFinite(Number(savedTimer.endAt)) && Number(savedTimer.endAt) > 0,
-    endAt: Number(savedTimer.endAt) || 0
+};
+
+// ==========================================
+// 2. APP DATA (Variables stored in memory)
+// ==========================================
+const $ = (id) => document.getElementById(id); // Shortcut so we don't type document.getElementById every time
+const load = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? def : v; } catch { return def; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast("Storage full."); } };
+
+let materials = load(CFG.keys.mats, []);
+let chats = load(CFG.keys.chats, {});
+let activeId = null, uploadTab = "pdf", pdfText = "", pdfName = "";
+let cardIndex = 0, showAnswer = false, noteTab = "smartNotes", timerLoop = null, focusMode = false;
+let practiceQuestions = [], practiceIndex = 0, practiceChoice = "", practiceEvaluated = false;
+
+let focusMins = Number(load(CFG.keys.mins, CFG.timer.focus));
+if (!Number.isInteger(focusMins) || focusMins < CFG.timer.min || focusMins > CFG.timer.max) focusMins = CFG.timer.focus;
+
+const savedT = load(CFG.keys.timer, {});
+const initMode = ["focus", "short", "long"].includes(savedT.mode) ? savedT.mode : "focus";
+const modeMins = (m) => m === "short" ? CFG.timer.short : m === "long" ? CFG.timer.long : focusMins;
+const initDur = Number.isInteger(Number(savedT.duration)) && savedT.duration >= CFG.timer.min ? Number(savedT.duration) : modeMins(initMode);
+let timer = {
+  mode: initMode, duration: initDur,
+  remaining: Number.isInteger(Number(savedT.remaining)) && savedT.remaining >= 0 ? Math.min(Number(savedT.remaining), initDur * 60) : initDur * 60,
+  running: savedT.running === true && Number(savedT.endAt) > 0, endAt: Number(savedT.endAt) || 0
+};
+if (timer.running) timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+
+// ==========================================
+// 3. SMALL HELPER FUNCTIONS
+// ==========================================
+// Escapes HTML symbols (<, >) so user text cannot break the webpage (prevents XSS attacks)
+function safeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str == null ? "" : String(str);
+  return div.innerHTML;
+}
+
+function safeAttr(str) {
+  return safeHtml(str).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// Shows a temporary popup message at the bottom of the screen for 2.6 seconds
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+// Finds the currently selected study material, or picks the first one if none is selected
+const activeMat = () => materials.find((m) => m.id === activeId) || materials[0] || null;
+
+async function apiRequest(url, body, keyOverride) {
+  const response = await SBApi.request(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  }, keyOverride);
+  let data;
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new Error("The SchoolBook server returned an unreadable response.");
+  }
+  if (!response.ok) throw new Error(data.error || "The AI request could not be completed.");
+  return data;
+}
+
+// Updates the number counters on the Dashboard and Settings page
+function updateStats() {
+  $("materialCount").textContent = materials.length;
+  $("settingsMaterialCount").textContent = materials.length;
+  $("cardCount").textContent = materials.reduce((sum, m) => sum + (m.resources?.flashcards?.length || 0), 0);
+  $("chatCount").textContent = Object.values(chats).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0);
+  $("apiCallCount").textContent = Number(localStorage.getItem(CFG.keys.api) || 0);
+}
+
+// ==========================================
+// 4. PAGE SWITCHING (Single Page App Navigation)
+// ==========================================
+// Hides all pages and shows only the clicked page without reloading the browser
+function setView(name) {
+  document.querySelectorAll(".view, .nav-item").forEach((el) => el.classList.remove("active"));
+  $(name + "View")?.classList.add("active");
+  document.querySelector(`.nav-item[data-view="${name}"]`)?.classList.add("active");
+
+  const hr = new Date().getHours();
+  const greet = "Good " + (hr < 12 ? "morning!" : hr < 18 ? "afternoon!" : "evening!");
+  $("pageEyebrow").textContent = CFG.views[name][0];
+  $("pageTitle").textContent = CFG.views[name][1] || greet;
+  history.replaceState(null, "", name === "dashboard" ? location.pathname + location.search : "#" + name);
+
+  if (name !== "focus" && focusMode) toggleFocusMode(false);
+  $("sidebar").classList.remove("open");
+
+  if (name === "flashcards") renderFlashcards();
+  if (name === "notes") renderNotes();
+  if (name === "importantNotes") renderQuestions();
+  if (name === "chat") renderChat();
+  if (name === "focus") renderTimer();
+}
+
+// ==========================================
+// 5. MATERIALS, PDF READER & AI GENERATION
+// ==========================================
+// Draws the study material cards on Dashboard and Library pages
+function renderMaterials() {
+  const sorted = [...materials].sort((a, b) => b.createdAt - a.createdAt);
+  const relDate = (ts) => {
+    const d = Math.floor((Date.now() - ts) / 86400000);
+    return d <= 0 ? "Today" : d === 1 ? "Yesterday" : d < 7 ? d + " days ago" : new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   };
-  if (timerState.running) timerState.remaining = Math.max(0, Math.ceil((timerState.endAt - Date.now()) / 1000));
-  var timerInterval = null;
-  var focusModeActive = false;
+  const card = (m) => `<article class="material-card" data-material-id="${safeAttr(m.id)}">
+    <div class="material-card-head"><span class="file-icon ${m.type === "text" ? "text" : ""}"><img src="icons/materials.png" alt=""></span></div>
+    <h3>${safeHtml(m.name)}</h3><p>${m.type === "pdf" ? "PDF" : "Pasted text"} · ${relDate(m.createdAt)}</p>
+    <div class="material-card-footer"><span class="ready-pill ${m.resources ? "" : "pending"}">${m.resources ? "Ready" : "Needs processing"}</span>
+    ${m.resources ? "" : `<button class="text-button retry-material" type="button" data-retry-material="${safeAttr(m.id)}">Retry</button>`}<span>→</span></div></article>`;
 
-  function SBLoad(key, fallback) {
-    try {
-      var value = JSON.parse(localStorage.getItem(key));
-      return value === null ? fallback : value;
-    } catch (error) { return fallback; }
+  const empty = '<div class="material-empty">No study materials yet. Add a PDF or paste text to begin.</div>';
+  $("recentMaterials").innerHTML = sorted.length ? sorted.slice(0, 3).map(card).join("") : empty;
+  $("allMaterials").innerHTML = sorted.length ? sorted.map(card).join("") : empty;
+}
+
+// Saves data, updates counters, and fills all material dropdown menus
+function refreshAll() {
+  save(CFG.keys.mats, materials);
+  updateStats();
+  renderMaterials();
+  ["flashcardMaterial", "notesMaterial", "importantQuestionsMaterial", "chatMaterial"].forEach((id) => {
+    const sel = $(id);
+    sel.disabled = !materials.length;
+    sel.innerHTML = materials.length ? materials.map((m) => `<option value="${safeAttr(m.id)}">${safeHtml(m.name)}</option>`).join("") : '<option value="">No materials</option>';
+    if (materials.length) sel.value = activeMat().id;
+  });
+}
+
+// Uses PDF.js library to read text page-by-page from an uploaded PDF file
+async function readPdf(file) {
+  if (file.size > CFG.pdf.maxBytes) throw new Error("Please choose a PDF smaller than 10 MB.");
+  const pdfJs = await import(CFG.pdf.lib);
+  pdfJs.GlobalWorkerOptions.workerSrc = CFG.pdf.worker;
+  const pdf = await pdfJs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let i = 1; i <= Math.min(pdf.numPages, CFG.pdf.maxPages); i++) {
+    const content = await (await pdf.getPage(i)).getTextContent();
+    pages.push(content.items.map((item) => item.str).join(" "));
   }
+  return pages.join("\n").replace(/\s+/g, " ").trim();
+}
 
-  function save(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch (error) { showToast("Browser storage is full or unavailable."); }
+// Sends extracted text to our backend API (/api/generate-learning-resources) to get AI notes & flashcards
+async function processUpload() {
+  const title = uploadTab === "pdf" ? (pdfName.replace(/\.pdf$/i, "") || "Untitled PDF") : ($("textTitle").value.trim() || "Pasted study material");
+  const text = uploadTab === "pdf" ? pdfText : $("pastedText").value.trim();
+  if (!text) return ($("modalStatus").textContent = "Please add study material first.");
+
+  const btn = $("processMaterial"), status = $("modalStatus");
+  btn.disabled = true; btn.textContent = "Processing..."; status.textContent = "Organising your material...";
+
+  const mat = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: title, type: uploadTab, text: text.slice(0, CFG.pdf.maxChars), createdAt: Date.now(), resources: null };
+  materials.unshift(mat);
+  activeId = mat.id;
+  refreshAll();
+
+  try {
+    await generateMaterialResources(mat);
+    $("uploadModal").classList.remove("open");
+    $("uploadModal").setAttribute("aria-hidden", "true");
+    toast("Learning resources are ready.");
+    setView("notes");
+  } catch (err) {
+    status.textContent = err.message;
+    mat.resources = null;
+    refreshAll();
+  } finally {
+    btn.disabled = false; btn.textContent = "Process material";
   }
+}
 
-  function id() {
-    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+async function generateMaterialResources(mat) {
+  const data = await apiRequest(CFG.api.gen, { title: mat.name, text: mat.text });
+  mat.resources = data.resources;
+  localStorage.setItem(CFG.keys.api, String(Number(localStorage.getItem(CFG.keys.api) || 0) + 1));
+  refreshAll();
+}
+
+// ==========================================
+// 6. FLASHCARDS, NOTES & AI CHAT
+// ==========================================
+// Displays the current flashcard (Question or Answer) and updates the progress circle
+function renderFlashcards() {
+  const cards = activeMat()?.resources?.flashcards || [];
+  if (!cards.length) {
+    $("flashcardText").textContent = "Add study material to generate flashcards.";
+    $("flashcardTag").textContent = "Flashcard";
+    $("flashcardCounter").textContent = "0 / 0";
+    $("progressPercent").textContent = "0%";
+    document.querySelector(".progress-ring").style.setProperty("--progress", "0%");
+    return;
   }
+  if (cardIndex >= cards.length) cardIndex = 0;
+  $("flashcard").classList.toggle("answer", showAnswer);
+  $("flashcardTag").textContent = showAnswer ? "Answer" : "Question";
+  $("flashcardText").textContent = showAnswer ? cards[cardIndex].answer : cards[cardIndex].question;
+  $("flashcardCounter").textContent = `${cardIndex + 1} / ${cards.length}`;
+  const pct = Math.round(((cardIndex + 1) / cards.length) * 100) + "%";
+  $("progressPercent").textContent = pct;
+  document.querySelector(".progress-ring").style.setProperty("--progress", pct);
+}
 
-  function escapeHtml(value) {
-    var element = document.createElement("div");
-    element.textContent = value == null ? "" : String(value);
-    return element.innerHTML;
+// Moves forward (+1) or backward (-1) through flashcards
+function moveCard(step) {
+  const cards = activeMat()?.resources?.flashcards || [];
+  if (!cards.length) return;
+  cardIndex = (cardIndex + step + cards.length) % cards.length;
+  showAnswer = false;
+  renderFlashcards();
+}
+
+// Displays Smart Notes, Summary, Key Points, or Questions based on selected tab
+function renderNotes() {
+  const r = activeMat()?.resources;
+  if (!r) return ($("notesContent").innerHTML = "<h3>No generated notes yet</h3><p>Upload or paste study material first.</p>");
+  if (noteTab === "smartNotes") $("notesContent").innerHTML = `<h3>Smart notes</h3><p>${safeHtml(r.smartNotes || "No smart notes available.")}</p>`;
+  else if (noteTab === "summary") $("notesContent").innerHTML = `<h3>Topic summary</h3><p>${safeHtml(r.summary || "No summary available.")}</p>`;
+  else if (noteTab === "keyPoints") $("notesContent").innerHTML = `<h3>Key points</h3><ul>${(r.keyPoints || []).map((p) => `<li>${safeHtml(p)}</li>`).join("")}</ul>`;
+  else $("notesContent").innerHTML = `<h3>Important questions</h3><ol>${(r.importantQuestions || []).map((q) => `<li>${safeHtml(q)}</li>`).join("")}</ol>`;
+}
+
+function renderQuestions() {
+  const qs = activeMat()?.resources?.importantQuestions || [];
+  $("importantQuestionsContent").innerHTML = qs.length
+    ? `<h3>Important questions</h3><ol>${qs.map((q) => `<li>${safeHtml(q)}</li>`).join("")}</ol>`
+    : "<h3>No questions yet</h3><p>Add study material to generate important questions.</p>";
+}
+
+// Renders chat bubbles or starter suggestion buttons if chat is empty
+function renderChat() {
+  const msgs = activeMat() ? (chats[activeMat().id] || []) : [];
+  const box = $("chatMessages");
+  if (!msgs.length) {
+    box.innerHTML = `<div class="chat-empty"><span class="ai-orb"><img src="icons/ai_chat.png" alt=""></span><h3>Ask about your study material</h3><p>Get a clear answer in plain language.</p><div class="suggestion-grid"><button data-question="Explain the main idea in simple words">Explain the main idea</button><button data-question="What are the most important points?">Important points</button><button data-question="Create a short revision summary">Create a summary</button></div></div>`;
+    return;
   }
+  box.innerHTML = msgs.map((m) => `<div class="message-row ${m.role}"><div class="message">${safeHtml(m.content).replace(/\n/g, "<br>")}</div></div>`).join("");
+  box.scrollTop = box.scrollHeight;
+}
 
-  function showToast(message) {
-    var toast = document.getElementById("toast");
-    toast.textContent = message;
-    toast.classList.add("show");
-    window.clearTimeout(showToast.timer);
-    showToast.timer = window.setTimeout(function () { toast.classList.remove("show"); }, 2600);
-  }
+// Sends user question + study text to backend (/api/chat) and appends AI reply
+async function sendChat(preset) {
+  const mat = activeMat();
+  if (!mat) return toast("Add study material before starting a chat.");
+  const q = preset || $("chatInput").value.trim();
+  if (!q) return;
 
-  function getActiveMaterial() {
-    if (activeMaterialId) {
-      var found = materials.find(function (item) { return item.id === activeMaterialId; });
-      if (found) return found;
-    }
-    return materials[0] || null;
-  }
+  const list = chats[mat.id] || [];
+  list.push({ role: "user", content: q });
+  chats[mat.id] = list;
+  save(CFG.keys.chats, chats);
+  $("chatInput").value = "";
+  renderChat();
 
-  function countCards() {
-    return materials.reduce(function (total, material) {
-      return total + (material.resources && Array.isArray(material.resources.flashcards)
-        ? material.resources.flashcards.length : 0);
-    }, 0);
-  }
+  const btn = document.querySelector(".send-button");
+  btn.disabled = true;
+  try {
+    const data = await apiRequest(CFG.api.chat, { text: mat.text, question: q, history: list.slice(-5) });
+    localStorage.setItem(CFG.keys.api, String(Number(localStorage.getItem(CFG.keys.api) || 0) + 1));
+    list.push({ role: "assistant", content: data.answer });
+    save(CFG.keys.chats, chats);
+    renderChat(); updateStats();
+  } catch (err) {
+    toast(err.message);
+    list.pop();
+    save(CFG.keys.chats, chats);
+    renderChat();
+  } finally { btn.disabled = false; }
+}
 
-  function countChatMessages() {
-    return Object.keys(chatMessages).reduce(function (total, key) {
-      return total + (Array.isArray(chatMessages[key]) ? chatMessages[key].length : 0);
-    }, 0);
-  }
+function renderPracticeQuestion() {
+  const question = practiceQuestions[practiceIndex];
+  const options = $("practiceOptions");
+  options.replaceChildren();
+  $("practiceFeedback").hidden = true;
+  $("practiceFeedback").textContent = "";
+  $("practiceAnswer").hidden = true;
+  $("practiceAnswer").value = "";
+  $("submitPracticeAnswer").hidden = false;
+  $("submitPracticeAnswer").disabled = true;
+  $("nextPracticeQuestion").hidden = true;
+  $("startPractice").hidden = true;
+  practiceChoice = "";
+  practiceEvaluated = false;
+  $("practiceProgress").textContent = `Question ${practiceIndex + 1} of ${practiceQuestions.length}`;
+  $("practiceQuestion").textContent = question.question;
 
-  function updateStats() {
-    document.getElementById("materialCount").textContent = materials.length;
-    document.getElementById("cardCount").textContent = countCards();
-    document.getElementById("chatCount").textContent = countChatMessages();
-    document.getElementById("settingsMaterialCount").textContent = materials.length;
-    document.getElementById("apiCallCount").textContent = Number(localStorage.getItem(API_COUNT) || 0);
-  }
-
-  function setView(viewName) {
-    document.querySelectorAll(".view").forEach(function (view) { view.classList.remove("active"); });
-    document.querySelectorAll(".nav-item").forEach(function (item) { item.classList.remove("active"); });
-
-    var view = document.getElementById(viewName + "View");
-    if (view) view.classList.add("active");
-    var nav = document.querySelector('.nav-item[data-view="' + viewName + '"]');
-    if (nav) nav.classList.add("active");
-
-    var titles = {
-      dashboard: ["Workspace", "Good " + greeting()],
-      focus: ["Focus", "Focus Timer"],
-      materials: ["Library", "My Study Materials"],
-      flashcards: ["Practice", "Flashcards"],
-      notes: ["Resources", "Smart Notes"],
-      importantNotes: ["Revision", "Important Questions"],
-      chat: ["Assistant", "AI Chat"],
-      settings: ["Preferences", "Settings"]
-    };
-    document.getElementById("pageEyebrow").textContent = titles[viewName][0];
-    document.getElementById("pageTitle").textContent = titles[viewName][1];
-    window.history.replaceState(null, "", viewName === "dashboard"
-      ? window.location.pathname + window.location.search : "#" + viewName);
-    if (viewName !== "focus" && focusModeActive) {
-      focusModeActive = false;
-      document.body.classList.remove("focus-active");
-      document.getElementById("focusModeButton").setAttribute("aria-pressed", "false");
-      document.getElementById("focusModeButton").textContent = "Enter focus mode";
-    }
-    document.getElementById("sidebar").classList.remove("open");
-
-    if (viewName === "flashcards") renderFlashcards();
-    if (viewName === "notes") renderNotes();
-    if (viewName === "importantNotes") renderImportantQuestions();
-    if (viewName === "chat") renderChat();
-    if (viewName === "focus") renderTimer();
-  }
-
-  function greeting() {
-    var hour = new Date().getHours();
-    if (hour < 12) return "morning!";
-    if (hour < 18) return "afternoon!";
-    return "evening!";
-  }
-
-  function durationForMode(mode) {
-    if (mode === "short") return 5;
-    if (mode === "long") return 15;
-    return focusMinutes;
-  }
-
-  function saveTimerState() {
-    save("sb_focus_timer", timerState);
-  }
-
-  function renderTimer() {
-    var display = document.getElementById("timerDisplay");
-    var minutes = Math.floor(timerState.remaining / 60);
-    var seconds = timerState.remaining % 60;
-    display.textContent = String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
-    var circumference = 2 * Math.PI * 88;
-    var progress = timerState.duration > 0
-      ? (timerState.duration * 60 - timerState.remaining) / (timerState.duration * 60) : 0;
-    document.getElementById("timerProgress").style.strokeDasharray = String(circumference);
-    document.getElementById("timerProgress").style.strokeDashoffset = String(circumference * progress);
-    document.getElementById("timerModeLabel").textContent =
-      timerState.mode === "short" ? "SHORT BREAK" : timerState.mode === "long" ? "LONG BREAK" : "FOCUS SESSION";
-    var durationInput = document.getElementById("focusDuration");
-    if (document.activeElement !== durationInput) durationInput.value = focusMinutes;
-    document.getElementById("startTimer").disabled = timerState.running || timerState.remaining === 0;
-    document.getElementById("pauseTimer").disabled = !timerState.running;
-    document.getElementById("startTimer").textContent = timerState.mode === "focus" ? "Start focus" : "Start break";
-    document.querySelectorAll("[data-timer-mode]").forEach(function (button) {
-      var selected = button.dataset.timerMode === timerState.mode;
-      button.classList.toggle("active", selected);
-      button.setAttribute("aria-pressed", selected ? "true" : "false");
+  if (question.type === "multiple-choice") {
+    question.options.forEach((option, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "practice-option";
+      button.textContent = option;
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => {
+        practiceChoice = option;
+        options.querySelectorAll(".practice-option").forEach((item) => {
+          const selected = item === button;
+          item.classList.toggle("selected", selected);
+          item.setAttribute("aria-pressed", String(selected));
+        });
+        $("submitPracticeAnswer").disabled = false;
+      });
+      options.appendChild(button);
     });
-    updateFocusStats();
+  } else {
+    $("practiceAnswer").hidden = false;
+    $("submitPracticeAnswer").disabled = true;
   }
+}
 
-  function updateFocusStats() {
-    document.getElementById("focusSessionCount").textContent = Number(SBLoad("sb_sessions", 0)) || 0;
-    document.getElementById("focusMinutesCount").textContent = Number(SBLoad("sb_focus_minutes_total", 0)) || 0;
-  }
-
-  function setTimerMode(mode) {
-    if (timerModes.indexOf(mode) < 0) return;
-    window.clearInterval(timerInterval);
-    timerInterval = null;
-    timerState.mode = mode;
-    timerState.duration = durationForMode(mode);
-    timerState.remaining = timerState.duration * 60;
-    timerState.running = false;
-    timerState.endAt = 0;
-    document.getElementById("timerStatus").textContent =
-      mode === "focus" ? "Ready when you are." : "Take a moment to recharge.";
-    saveTimerState();
-    renderTimer();
-  }
-
-  function finishTimer() {
-    window.clearInterval(timerInterval);
-    timerInterval = null;
-    timerState.running = false;
-    timerState.remaining = 0;
-    timerState.endAt = 0;
-    if (timerState.mode === "focus") {
-      var sessions = (Number(SBLoad("sb_sessions", 0)) || 0) + 1;
-      var totalMinutes = (Number(SBLoad("sb_focus_minutes_total", 0)) || 0) + timerState.duration;
-      save("sb_sessions", sessions);
-      save("sb_focus_minutes_total", totalMinutes);
-      document.getElementById("timerStatus").textContent = "Focus session complete. Take a short break.";
-      showToast("Focus session complete. Nice work!");
-    } else {
-      document.getElementById("timerStatus").textContent = "Break complete. Ready to focus again?";
-      showToast("Break complete. You're ready for another session.");
-    }
-    saveTimerState();
-    renderTimer();
-  }
-
-  function tickTimer() {
-    timerState.remaining = Math.max(0, Math.ceil((timerState.endAt - Date.now()) / 1000));
-    if (timerState.remaining === 0) {
-      finishTimer();
-      return;
-    }
-    renderTimer();
-  }
-
-  function startTimer() {
-    if (timerState.running || timerState.remaining === 0) return;
-    timerState.running = true;
-    timerState.endAt = Date.now() + timerState.remaining * 1000;
-    document.getElementById("timerStatus").textContent =
-      timerState.mode === "focus" ? "You're doing great. Stay with it." : "Enjoy your well-earned pause.";
-    saveTimerState();
-    renderTimer();
-    timerInterval = window.setInterval(tickTimer, 1000);
-  }
-
-  function pauseTimer() {
-    if (!timerState.running) return;
-    timerState.remaining = Math.max(0, Math.ceil((timerState.endAt - Date.now()) / 1000));
-    if (timerState.remaining === 0) {
-      finishTimer();
-      return;
-    }
-    window.clearInterval(timerInterval);
-    timerInterval = null;
-    timerState.running = false;
-    timerState.endAt = 0;
-    document.getElementById("timerStatus").textContent = "Paused. Pick it up when you're ready.";
-    saveTimerState();
-    renderTimer();
-  }
-
-  function resetTimer() {
-    window.clearInterval(timerInterval);
-    timerInterval = null;
-    timerState.duration = durationForMode(timerState.mode);
-    timerState.remaining = timerState.duration * 60;
-    timerState.running = false;
-    timerState.endAt = 0;
-    document.getElementById("timerStatus").textContent = "Timer reset. Ready when you are.";
-    saveTimerState();
-    renderTimer();
-  }
-
-  function relativeDate(timestamp) {
-    var difference = Date.now() - timestamp;
-    var days = Math.floor(difference / 86400000);
-    if (days <= 0) return "Today";
-    if (days === 1) return "Yesterday";
-    if (days < 7) return days + " days ago";
-    return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  }
-
-  function renderMaterials() {
-    var recent = document.getElementById("recentMaterials");
-    var all = document.getElementById("allMaterials");
-    var sorted = materials.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
-
-    function card(material) {
-      var ready = Boolean(material.resources);
-      var name = escapeHtml(material.name);
-      return '<article class="material-card" data-material-id="' + material.id + '">' +
-        '<div class="material-card-head"><span class="file-icon ' + (material.type === "text" ? "text" : "") + '">' +
-        '<img src="icons/materials.png" alt=""></span></div>' +
-        '<h3>' + name + '</h3><p>' + (material.type === "pdf" ? "PDF" : "Pasted text") + ' · ' + relativeDate(material.createdAt) + '</p>' +
-        '<div class="material-card-footer"><span class="ready-pill ' + (ready ? "" : "pending") + '">' + (ready ? "Ready" : "Processing") + '</span><span aria-hidden="true">→</span></div></article>';
-    }
-
-    if (!sorted.length) {
-      var empty = '<div class="material-empty">No study materials yet. Add a PDF or paste text to begin.</div>';
-      recent.innerHTML = empty;
-      all.innerHTML = empty;
-    } else {
-      recent.innerHTML = sorted.slice(0, 3).map(card).join("");
-      all.innerHTML = sorted.map(card).join("");
-    }
-  }
-
-  function fillMaterialSelect(selectId) {
-    var select = document.getElementById(selectId);
-    if (!materials.length) {
-      select.innerHTML = '<option value="">No materials</option>';
-      select.disabled = true;
-      return;
-    }
-    select.disabled = false;
-    select.innerHTML = materials.map(function (material) {
-      return '<option value="' + material.id + '">' + escapeHtml(material.name) + '</option>';
-    }).join("");
-    var active = getActiveMaterial();
-    select.value = active ? active.id : materials[0].id;
-  }
-
-  function refreshAll() {
-    save(STORAGE, materials);
+async function startPractice() {
+  const mat = activeMat();
+  if (!mat) return toast("Add study material before starting practice.");
+  const button = $("startPractice");
+  button.disabled = true;
+  $("practiceStatus").textContent = "Creating questions from your study material...";
+  try {
+    const data = await apiRequest(CFG.api.practiceQuestions, { text: mat.text });
+    practiceQuestions = data.questions;
+    practiceIndex = 0;
+    $("practiceStatus").textContent = "Answer each question, then review the explanation.";
+    button.textContent = "New question set";
+    renderPracticeQuestion();
+    localStorage.setItem(CFG.keys.api, String(Number(localStorage.getItem(CFG.keys.api) || 0) + 1));
     updateStats();
-    renderMaterials();
-    ["flashcardMaterial", "notesMaterial", "importantQuestionsMaterial", "chatMaterial"].forEach(fillMaterialSelect);
+  } catch (error) {
+    $("practiceStatus").textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
+}
 
-  function openUpload() {
-    var modal = document.getElementById("uploadModal");
-    modal.classList.add("open");
-    modal.setAttribute("aria-hidden", "false");
-  }
+async function submitPracticeAnswer() {
+  const question = practiceQuestions[practiceIndex];
+  const mat = activeMat();
+  if (!question || !mat || practiceEvaluated) return;
+  const answer = question.type === "multiple-choice" ? practiceChoice : $("practiceAnswer").value.trim();
+  if (!answer) return;
 
-  function closeUpload() {
-    var modal = document.getElementById("uploadModal");
-    modal.classList.remove("open");
-    modal.setAttribute("aria-hidden", "true");
-  }
-
-  function setUploadTab(tabName) {
-    activeUploadTab = tabName;
-    document.querySelectorAll(".upload-tab").forEach(function (tab) {
-      tab.classList.toggle("active", tab.dataset.uploadTab === tabName);
+  const button = $("submitPracticeAnswer");
+  button.disabled = true;
+  $("practiceStatus").textContent = "Checking your answer...";
+  try {
+    const result = await apiRequest(CFG.api.practiceAnswer, {
+      text: mat.text,
+      question: question.question,
+      studentAnswer: answer,
+      correctAnswer: question.answer
     });
-    document.querySelectorAll(".upload-pane").forEach(function (pane) { pane.classList.remove("active"); });
-    document.getElementById(tabName === "pdf" ? "pdfPane" : "textPane").classList.add("active");
-    document.getElementById("processMaterial").disabled = true;
+    practiceEvaluated = true;
+    $("practiceFeedback").hidden = false;
+    $("practiceFeedback").replaceChildren();
+    const heading = document.createElement("strong");
+    heading.textContent = result.result.charAt(0).toUpperCase() + result.result.slice(1);
+    const explanation = document.createElement("p");
+    explanation.textContent = result.explanation;
+    const correct = document.createElement("p");
+    correct.textContent = "Answer: " + result.correctAnswer;
+    $("practiceFeedback").append(heading, explanation, correct);
+    $("practiceStatus").textContent = "Answer checked.";
+    $("nextPracticeQuestion").hidden = false;
+    $("nextPracticeQuestion").textContent = practiceIndex === practiceQuestions.length - 1 ? "Finish practice" : "Next question";
+    localStorage.setItem(CFG.keys.api, String(Number(localStorage.getItem(CFG.keys.api) || 0) + 1));
+    updateStats();
+  } catch (error) {
+    $("practiceStatus").textContent = error.message;
+    button.disabled = false;
   }
+}
 
-  async function extractPdf(file) {
-    if (file.size > 10 * 1024 * 1024) throw new Error("Please choose a PDF smaller than 10 MB.");
-    var pdfModule = await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
-    pdfModule.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
-    var buffer = await file.arrayBuffer();
-    var pdf = await pdfModule.getDocument({ data: buffer }).promise;
-    var allText = [];
-    var pageLimit = Math.min(pdf.numPages, 60);
-    for (var pageNumber = 1; pageNumber <= pageLimit; pageNumber++) {
-      var page = await pdf.getPage(pageNumber);
-      var content = await page.getTextContent();
-      allText.push(content.items.map(function (item) { return item.str; }).join(" "));
-    }
-    return allText.join("\n").replace(/\s+/g, " ").trim();
+function nextPracticeQuestion() {
+  if (practiceIndex + 1 >= practiceQuestions.length) {
+    practiceQuestions = [];
+    practiceIndex = 0;
+    $("practiceQuestion").textContent = "";
+    $("practiceOptions").replaceChildren();
+    $("practiceAnswer").hidden = true;
+    $("practiceFeedback").hidden = true;
+    $("practiceProgress").textContent = "Complete";
+    $("practiceStatus").textContent = "Practice set complete. Start a new set whenever you're ready.";
+    $("submitPracticeAnswer").hidden = true;
+    $("nextPracticeQuestion").hidden = true;
+    $("startPractice").hidden = false;
+    return;
   }
+  practiceIndex += 1;
+  renderPracticeQuestion();
+  $("practiceStatus").textContent = "Choose or type your answer.";
+}
 
-  function incrementApiCount() {
-    var count = Number(localStorage.getItem(API_COUNT) || 0) + 1;
-    localStorage.setItem(API_COUNT, String(count));
-    document.getElementById("apiCallCount").textContent = count;
+function setChatMode(mode) {
+  const isPractice = mode === "practice";
+  $("chatPanel").hidden = isPractice;
+  $("practicePanel").hidden = !isPractice;
+  $("chatLayout").classList.toggle("practice-active", isPractice);
+}
+
+// ==========================================
+// 7. FOCUS TIMER (Pomodoro Logic)
+// ==========================================
+// Updates the MM:SS clock text, SVG circle progress, and completed session stats
+function renderTimer() {
+  const mins = String(Math.floor(timer.remaining / 60)).padStart(2, "0");
+  const secs = String(timer.remaining % 60).padStart(2, "0");
+  $("timerDisplay").textContent = `${mins}:${secs}`;
+
+  const circ = 2 * Math.PI * CFG.timer.radius;
+  const pct = timer.duration > 0 ? (timer.duration * 60 - timer.remaining) / (timer.duration * 60) : 0;
+  $("timerProgress").style.strokeDasharray = String(circ);
+  $("timerProgress").style.strokeDashoffset = String(circ * pct);
+  $("timerModeLabel").textContent = timer.mode === "short" ? "SHORT BREAK" : timer.mode === "long" ? "LONG BREAK" : "FOCUS SESSION";
+
+  if (document.activeElement !== $("focusDuration")) $("focusDuration").value = focusMins;
+  $("startTimer").disabled = timer.running || timer.remaining === 0;
+  $("pauseTimer").disabled = !timer.running;
+  $("startTimer").textContent = timer.mode === "focus" ? "Start focus" : "Start break";
+  document.querySelectorAll("[data-timer-mode]").forEach((b) => {
+    const on = b.dataset.timerMode === timer.mode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  $("focusSessionCount").textContent = Number(load(CFG.keys.sessions, 0)) || 0;
+  $("focusMinutesCount").textContent = Number(load(CFG.keys.totalMins, 0)) || 0;
+}
+
+function setTimerMode(mode) {
+  clearInterval(timerLoop); timerLoop = null;
+  timer = { mode, duration: modeMins(mode), remaining: modeMins(mode) * 60, running: false, endAt: 0 };
+  $("timerStatus").textContent = mode === "focus" ? "Ready when you are." : "Take a moment to recharge.";
+  save(CFG.keys.timer, timer); renderTimer();
+}
+
+// Runs every second using Date.now() so the timer stays accurate even if the browser tab sleeps
+function tickTimer() {
+  timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+  if (timer.remaining > 0) return renderTimer();
+
+  clearInterval(timerLoop); timerLoop = null;
+  timer.running = false; timer.endAt = 0;
+  if (timer.mode === "focus") {
+    save(CFG.keys.sessions, (Number(load(CFG.keys.sessions, 0)) || 0) + 1);
+    save(CFG.keys.totalMins, (Number(load(CFG.keys.totalMins, 0)) || 0) + timer.duration);
+    $("timerStatus").textContent = "Focus session complete. Take a short break.";
+    toast("Focus session complete. Nice work!");
+  } else {
+    $("timerStatus").textContent = "Break complete. Ready to focus again?";
+    toast("Break complete. You're ready for another session.");
   }
+  save(CFG.keys.timer, timer); renderTimer();
+}
 
-  async function generateResources(material) {
-    material.resources = null;
-    refreshAll();
-    var response = await fetch("/api/generate-learning-resources", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ materialId: material.id, title: material.name, text: material.text })
+function startTimer() {
+  if (timer.running || timer.remaining === 0) return;
+  timer.running = true;
+  timer.endAt = Date.now() + timer.remaining * 1000;
+  $("timerStatus").textContent = timer.mode === "focus" ? "You're doing great. Stay with it." : "Enjoy your well-earned pause.";
+  save(CFG.keys.timer, timer); renderTimer();
+  timerLoop = setInterval(tickTimer, 1000);
+}
+
+function pauseTimer() {
+  if (!timer.running) return;
+  timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+  if (timer.remaining === 0) return tickTimer();
+  clearInterval(timerLoop); timerLoop = null;
+  timer.running = false; timer.endAt = 0;
+  $("timerStatus").textContent = "Paused. Pick it up when you're ready.";
+  save(CFG.keys.timer, timer); renderTimer();
+}
+
+function toggleFocusMode(state) {
+  focusMode = state;
+  document.body.classList.toggle("focus-active", state);
+  $("focusModeButton").setAttribute("aria-pressed", String(state));
+  $("focusModeButton").textContent = state ? "Exit focus mode" : "Enter focus mode";
+}
+
+// ==========================================
+// 8. BUTTON CLICKS & APP STARTUP
+// ==========================================
+// Connects all buttons, dropdowns, forms, and keyboard shortcuts
+document.querySelectorAll(".nav-item[data-view]").forEach((el) => el.addEventListener("click", () => setView(el.dataset.view)));
+document.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => setView(el.dataset.go)));
+$("profileButton").addEventListener("click", () => setView("settings"));
+$("menuButton").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+$("themeButton").addEventListener("click", () => {
+  SBTheme.set(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  document.querySelectorAll(".theme-option").forEach((button) => {
+    button.classList.toggle("active", SBTheme.getPreference() === button.dataset.themeChoice);
+  });
+});
+
+// Upload modal & PDF drag-drop events
+["openUpload", "openUpload2"].forEach((id) => $(id).addEventListener("click", () => { $("uploadModal").classList.add("open"); $("uploadModal").setAttribute("aria-hidden", "false"); }));
+["closeUpload", "cancelUpload"].forEach((id) => $(id).addEventListener("click", () => { $("uploadModal").classList.remove("open"); $("uploadModal").setAttribute("aria-hidden", "true"); }));
+$("uploadModal").addEventListener("click", (e) => { if (e.target === e.currentTarget) { $("uploadModal").classList.remove("open"); $("uploadModal").setAttribute("aria-hidden", "true"); } });
+document.querySelectorAll(".upload-tab").forEach((t) => t.addEventListener("click", () => {
+  uploadTab = t.dataset.uploadTab;
+  document.querySelectorAll(".upload-tab").forEach((x) => x.classList.toggle("active", x === t));
+  document.querySelectorAll(".upload-pane").forEach((p) => p.classList.remove("active"));
+  $(uploadTab === "pdf" ? "pdfPane" : "textPane").classList.add("active");
+  $("processMaterial").disabled = true;
+}));
+
+async function handlePdfFile(file) {
+  if (!file) return;
+  if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) return ($("modalStatus").textContent = "Please choose a PDF file.");
+  $("modalStatus").textContent = "Reading PDF..."; $("processMaterial").disabled = true;
+  try {
+    pdfName = file.name; pdfText = await readPdf(file);
+    if (!pdfText) throw new Error("No readable text was found in this PDF.");
+    $("fileName").textContent = file.name;
+    $("modalStatus").textContent = `PDF ready: ${pdfText.length} characters extracted.`;
+    $("processMaterial").disabled = false;
+  } catch (err) { $("modalStatus").textContent = err.message; pdfText = pdfName = ""; }
+}
+$("pdfInput").addEventListener("change", () => handlePdfFile($("pdfInput").files[0]));
+["dragenter", "dragover"].forEach((ev) => $("dropZone").addEventListener(ev, (e) => { e.preventDefault(); $("dropZone").classList.add("drag"); }));
+["dragleave", "drop"].forEach((ev) => $("dropZone").addEventListener(ev, (e) => { e.preventDefault(); $("dropZone").classList.remove("drag"); }));
+$("dropZone").addEventListener("drop", (e) => handlePdfFile(e.dataTransfer.files[0]));
+["textTitle", "pastedText"].forEach((id) => $(id).addEventListener("input", () => ($("processMaterial").disabled = !$("pastedText").value.trim())));
+$("processMaterial").addEventListener("click", processUpload);
+
+// Flashcard, Notes & Chat events
+$("flashcard").addEventListener("click", () => { if (activeMat()?.resources?.flashcards) { showAnswer = !showAnswer; renderFlashcards(); } });
+$("previousCard").addEventListener("click", () => moveCard(-1));
+$("nextCard").addEventListener("click", () => moveCard(1));
+$("knownCard").addEventListener("click", () => { moveCard(1); toast("Marked for progress"); });
+$("reviewCard").addEventListener("click", () => { moveCard(1); toast("Added to review"); });
+
+["flashcardMaterial", "notesMaterial", "importantQuestionsMaterial", "chatMaterial"].forEach((id) => $(id).addEventListener("change", (e) => {
+  activeId = e.target.value; cardIndex = 0; showAnswer = false;
+  if (id === "flashcardMaterial") renderFlashcards();
+  if (id === "notesMaterial") renderNotes();
+  if (id === "importantQuestionsMaterial") renderQuestions();
+  if (id === "chatMaterial") {
+    practiceQuestions = [];
+    $("practiceQuestion").textContent = "";
+    $("practiceOptions").replaceChildren();
+    $("practiceProgress").textContent = "Not started";
+    $("practiceStatus").textContent = "Choose your study material, then start a practice set.";
+    $("startPractice").hidden = false;
+    $("practiceAnswer").value = "";
+    $("practiceAnswer").hidden = true;
+    $("practiceFeedback").hidden = true;
+    $("submitPracticeAnswer").hidden = true;
+    $("nextPracticeQuestion").hidden = true;
+    renderChat();
+  }
+}));
+
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+  noteTab = t.dataset.noteTab;
+  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+  t.classList.add("active"); renderNotes();
+}));
+
+$("chatForm").addEventListener("submit", (e) => { e.preventDefault(); sendChat(); });
+$("chatMessages").addEventListener("click", (e) => { const b = e.target.closest("[data-question]"); if (b) sendChat(b.dataset.question); });
+$("newChat").addEventListener("click", () => { if (activeMat()) { chats[activeMat().id] = []; save(CFG.keys.chats, chats); renderChat(); updateStats(); } });
+$("practiceModeButton").addEventListener("click", () => setChatMode("practice"));
+$("chatModeButton").addEventListener("click", () => setChatMode("chat"));
+$("startPractice").addEventListener("click", startPractice);
+$("submitPracticeAnswer").addEventListener("click", submitPracticeAnswer);
+$("practiceAnswer").addEventListener("input", () => {
+  $("submitPracticeAnswer").disabled = !$("practiceAnswer").value.trim();
+});
+$("nextPracticeQuestion").addEventListener("click", nextPracticeQuestion);
+
+// Timer & Settings events
+document.querySelectorAll("[data-timer-mode]").forEach((b) => b.addEventListener("click", () => setTimerMode(b.dataset.timerMode)));
+$("startTimer").addEventListener("click", startTimer);
+$("pauseTimer").addEventListener("click", pauseTimer);
+$("resetTimer").addEventListener("click", () => { setTimerMode(timer.mode); $("timerStatus").textContent = "Timer reset. Ready when you are."; });
+$("focusDuration").addEventListener("input", () => { $("durationError").textContent = ""; $("focusDuration").classList.remove("invalid"); });
+$("timerDurationForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const raw = $("focusDuration").value.trim(), mins = Number(raw);
+  const err = !raw ? "Enter a focus length." : !Number.isInteger(mins) ? "Use a whole number of minutes." : (mins < CFG.timer.min || mins > CFG.timer.max) ? `Choose between ${CFG.timer.min} and ${CFG.timer.max} minutes.` : "";
+  $("durationError").textContent = err;
+  $("focusDuration").classList.toggle("invalid", Boolean(err));
+  if (err) return;
+  focusMins = mins; save(CFG.keys.mins, focusMins); setTimerMode("focus");
+  $("timerStatus").textContent = `Focus length set to ${mins} minutes.`;
+});
+
+$("focusModeButton").addEventListener("click", () => toggleFocusMode(!focusMode));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && focusMode) toggleFocusMode(false); });
+document.querySelectorAll(".theme-option").forEach((b) => {
+  b.classList.toggle("active", SBTheme.getPreference() === b.dataset.themeChoice);
+  b.addEventListener("click", () => {
+    SBTheme.set(b.dataset.themeChoice);
+    document.querySelectorAll(".theme-option").forEach((option) => {
+      option.classList.toggle("active", SBTheme.getPreference() === option.dataset.themeChoice);
     });
-    incrementApiCount();
-    var data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not generate learning resources.");
-    material.resources = data.resources;
-    refreshAll();
+  });
+});
+$("rememberApiKey").checked = SBApi.isRemembered();
+
+function updateApiStatus(message, state) {
+  $("apiStatusText").textContent = message;
+  $("apiStatusDot").className = state || "";
+}
+
+async function checkGeminiKey(key) {
+  const data = await apiRequest(CFG.api.test, {}, key);
+  return data.connected;
+}
+
+["saveApiKey", "testApiKey"].forEach((id) => $(id).addEventListener("click", async () => {
+  const key = $("geminiApiKey").value.trim() || SBApi.getKey();
+  if (!key) {
+    updateApiStatus("Enter a Gemini API key to continue.", "error");
+    $("geminiApiKey").focus();
+    return;
   }
-
-  async function processUpload() {
-    var title;
-    var text;
-    if (activeUploadTab === "pdf") {
-      title = selectedPdfName.replace(/\.pdf$/i, "") || "Untitled PDF";
-      text = selectedPdfText;
-    } else {
-      title = document.getElementById("textTitle").value.trim();
-      text = document.getElementById("pastedText").value.trim();
-      if (!title) title = "Pasted study material";
+  $("saveApiKey").disabled = true;
+  $("testApiKey").disabled = true;
+  updateApiStatus("Testing the Gemini connection...", "");
+  try {
+    await checkGeminiKey(key);
+    if (id === "saveApiKey") {
+      SBApi.saveKey(key, $("rememberApiKey").checked);
+      $("geminiApiKey").value = "";
     }
-    if (!text) {
-      document.getElementById("modalStatus").textContent = "Please add study material first.";
-      return;
-    }
+    updateApiStatus(id === "saveApiKey" ? "Connection verified. API key saved for this browser." : "Gemini connection verified.", "ok");
+  } catch (error) {
+    updateApiStatus(error.message, "error");
+  } finally {
+    $("saveApiKey").disabled = false;
+    $("testApiKey").disabled = false;
+  }
+}));
 
-    var button = document.getElementById("processMaterial");
-    var status = document.getElementById("modalStatus");
-    button.disabled = true;
-    button.textContent = "Processing...";
-    status.textContent = "Organising your material...";
+$("toggleApiKey").addEventListener("click", () => {
+  const input = $("geminiApiKey");
+  const reveal = input.type === "password";
+  input.type = reveal ? "text" : "password";
+  $("toggleApiKey").textContent = reveal ? "Hide" : "Show";
+  $("toggleApiKey").setAttribute("aria-pressed", String(reveal));
+});
 
-    var material = { id: id(), name: title, type: activeUploadTab, text: text.slice(0, 16000), createdAt: Date.now(), resources: null };
-    materials.unshift(material);
-    activeMaterialId = material.id;
-    refreshAll();
-
+$("clearApiKey").addEventListener("click", () => {
+  try {
+    SBApi.clearKey();
+    $("geminiApiKey").value = "";
+    $("rememberApiKey").checked = false;
+    updateApiStatus("Saved Gemini API key cleared from this browser.", "");
+  } catch (error) {
+    updateApiStatus(error.message, "error");
+  }
+});
+$("clearData").addEventListener("click", () => {
+  if (!confirm("Delete all materials and chats? This cannot be undone.")) return;
+  materials = []; chats = {}; activeId = null;
+  [CFG.keys.mats, CFG.keys.chats, CFG.keys.api].forEach((k) => localStorage.removeItem(k));
+  refreshAll(); renderChat(); toast("All study data deleted.");
+});
+document.addEventListener("click", async (e) => {
+  const retry = e.target.closest("[data-retry-material]");
+  if (retry) {
+    e.stopPropagation();
+    const mat = materials.find((item) => item.id === retry.dataset.retryMaterial);
+    if (!mat) return;
+    retry.disabled = true;
+    retry.textContent = "Retrying...";
     try {
-      await generateResources(material);
-      closeUpload();
-      showToast("Learning resources are ready.");
+      await generateMaterialResources(mat);
+      toast("Learning resources are ready.");
       setView("notes");
     } catch (error) {
-      status.textContent = error.message;
-      material.resources = null;
-      refreshAll();
-    } finally {
-      button.disabled = false;
-      button.textContent = "Process material";
+      retry.disabled = false;
+      retry.textContent = "Retry";
+      toast(error.message);
     }
+    return;
   }
+  const card = e.target.closest(".material-card");
+  if (card) { activeId = card.dataset.materialId; setView("notes"); }
+});
 
-  function renderFlashcards() {
-    fillMaterialSelect("flashcardMaterial");
-    var material = getActiveMaterial();
-    var cards = material && material.resources && Array.isArray(material.resources.flashcards)
-      ? material.resources.flashcards : [];
-    if (!cards.length) {
-      document.getElementById("flashcardText").textContent = "Add study material to generate flashcards.";
-      document.getElementById("flashcardTag").textContent = "Flashcard";
-      document.getElementById("flashcardCounter").textContent = "0 / 0";
-      document.getElementById("progressPercent").textContent = "0%";
-      document.querySelector(".progress-ring").style.setProperty("--progress", "0%");
-      return;
-    }
-    if (flashcardIndex >= cards.length) flashcardIndex = 0;
-    var card = cards[flashcardIndex];
-    var flashcard = document.getElementById("flashcard");
-    flashcard.classList.toggle("answer", showingAnswer);
-    document.getElementById("flashcardTag").textContent = showingAnswer ? "Answer" : "Question";
-    document.getElementById("flashcardText").textContent = showingAnswer ? card.answer : card.question;
-    document.getElementById("flashcardCounter").textContent = (flashcardIndex + 1) + " / " + cards.length;
-    var percent = Math.round(((flashcardIndex + 1) / cards.length) * 100);
-    document.getElementById("progressPercent").textContent = percent + "%";
-    document.querySelector(".progress-ring").style.setProperty("--progress", percent + "%");
-  }
+// Check if Gemini backend is connected & launch the app
+fetch(CFG.api.status, { cache: "no-store" }).then((r) => {
+  if (!r.ok) throw new Error("Server status request failed.");
+  return r.json();
+}).then((s) => {
+  updateApiStatus(
+    SBApi.getKey() ? `Key saved in this browser · ${s.model || "Gemini"}` : `Add your Gemini API key · ${s.model || "Gemini"}`,
+    ""
+  );
+}).catch(() => updateApiStatus("Server unavailable. Start the SchoolBook server and reload.", "error"));
 
-  function moveCard(step) {
-    var material = getActiveMaterial();
-    var cards = material && material.resources ? material.resources.flashcards || [] : [];
-    if (!cards.length) return;
-    flashcardIndex = (flashcardIndex + step + cards.length) % cards.length;
-    showingAnswer = false;
-    renderFlashcards();
-  }
-
-  function renderNotes() {
-    fillMaterialSelect("notesMaterial");
-    var material = getActiveMaterial();
-    var content = document.getElementById("notesContent");
-    if (!material || !material.resources) {
-      content.innerHTML = "<h3>No generated notes yet</h3><p>Upload or paste study material first.</p>";
-      return;
-    }
-    var resources = material.resources;
-    var html = "";
-    if (activeNoteTab === "smartNotes") {
-      html = "<h3>Smart notes</h3><p>" + escapeHtml(resources.smartNotes || "No smart notes available.") + "</p>";
-    } else if (activeNoteTab === "summary") {
-      html = "<h3>Topic summary</h3><p>" + escapeHtml(resources.summary || "No summary available.") + "</p>";
-    } else if (activeNoteTab === "keyPoints") {
-      html = "<h3>Key points</h3><ul>" + (resources.keyPoints || []).map(function (point) {
-        return "<li>" + escapeHtml(point) + "</li>";
-      }).join("") + "</ul>";
-    } else {
-      html = "<h3>Important questions</h3><ol>" + (resources.importantQuestions || []).map(function (question) {
-        return "<li>" + escapeHtml(question) + "</li>";
-      }).join("") + "</ol>";
-    }
-    content.innerHTML = html;
-  }
-
-  function renderImportantQuestions() {
-    fillMaterialSelect("importantQuestionsMaterial");
-    var material = getActiveMaterial();
-    var content = document.getElementById("importantQuestionsContent");
-    var questions = material && material.resources && Array.isArray(material.resources.importantQuestions)
-      ? material.resources.importantQuestions : [];
-    if (!questions.length) {
-      content.innerHTML = "<h3>No questions yet</h3><p>Add study material to generate important questions.</p>";
-      return;
-    }
-    content.innerHTML = "<h3>Important questions</h3><ol>" + questions.map(function (question) {
-      return "<li>" + escapeHtml(question) + "</li>";
-    }).join("") + "</ol>";
-  }
-
-  function renderChat() {
-    fillMaterialSelect("chatMaterial");
-    var material = getActiveMaterial();
-    var messages = material ? (chatMessages[material.id] || []) : [];
-    var box = document.getElementById("chatMessages");
-    if (!messages.length) {
-      box.innerHTML = '<div class="chat-empty"><span class="ai-orb"><img src="icons/ai_chat.png" alt=""></span><h3>Ask about your study material</h3><p>Get a clear answer in plain language.</p><div class="suggestion-grid"><button data-question="Explain the main idea in simple words">Explain the main idea</button><button data-question="What are the most important points?">Important points</button><button data-question="Create a short revision summary">Create a summary</button></div></div>';
-      return;
-    }
-    box.innerHTML = messages.map(function (message) {
-      return '<div class="message-row ' + message.role + '"><div class="message">' +
-        escapeHtml(message.content).replace(/\n/g, "<br>") + "</div></div>";
-    }).join("");
-    box.scrollTop = box.scrollHeight;
-  }
-
-  async function sendChat(question) {
-    var material = getActiveMaterial();
-    if (!material) {
-      showToast("Add study material before starting a chat.");
-      return;
-    }
-    var input = document.getElementById("chatInput");
-    if (!question) question = input.value.trim();
-    if (!question) return;
-
-    var messages = chatMessages[material.id] || [];
-    messages.push({ role: "user", content: question });
-    chatMessages[material.id] = messages;
-    save(CHAT_STORAGE, chatMessages);
-    input.value = "";
-    renderChat();
-
-    var button = document.querySelector(".send-button");
-    button.disabled = true;
-    try {
-      var response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          materialId: material.id,
-          text: material.text,
-          question: question,
-          history: messages.slice(-5)
-        })
-      });
-      incrementApiCount();
-      var data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not answer the question.");
-      messages.push({ role: "assistant", content: data.answer });
-      chatMessages[material.id] = messages;
-      save(CHAT_STORAGE, chatMessages);
-      renderChat();
-      updateStats();
-    } catch (error) {
-      showToast(error.message);
-      messages.pop();
-      chatMessages[material.id] = messages;
-      save(CHAT_STORAGE, chatMessages);
-      renderChat();
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  document.querySelectorAll(".nav-item[data-view]").forEach(function (item) {
-    item.addEventListener("click", function () { setView(item.dataset.view); });
-  });
-  document.querySelectorAll("[data-go]").forEach(function (button) {
-    button.addEventListener("click", function () { setView(button.dataset.go); });
-  });
-  document.getElementById("profileButton").addEventListener("click", function () { setView("settings"); });
-  document.getElementById("themeButton").addEventListener("click", function () {
-    var theme = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    SBTheme.set(theme);
-  });
-  document.getElementById("menuButton").addEventListener("click", function () {
-    document.getElementById("sidebar").classList.toggle("open");
-  });
-  ["openUpload", "openUpload2"].forEach(function (id) {
-    document.getElementById(id).addEventListener("click", openUpload);
-  });
-  document.getElementById("closeUpload").addEventListener("click", closeUpload);
-  document.getElementById("cancelUpload").addEventListener("click", closeUpload);
-  document.getElementById("uploadModal").addEventListener("click", function (event) {
-    if (event.target === event.currentTarget) closeUpload();
-  });
-  document.querySelectorAll(".upload-tab").forEach(function (tab) {
-    tab.addEventListener("click", function () { setUploadTab(tab.dataset.uploadTab); });
-  });
-
-  var pdfInput = document.getElementById("pdfInput");
-  var dropZone = document.getElementById("dropZone");
-  async function handlePdf(file) {
-    if (!file) return;
-    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      document.getElementById("modalStatus").textContent = "Please choose a PDF file.";
-      return;
-    }
-    var button = document.getElementById("processMaterial");
-    var status = document.getElementById("modalStatus");
-    status.textContent = "Reading PDF...";
-    button.disabled = true;
-    try {
-      selectedPdfName = file.name;
-      selectedPdfText = await extractPdf(file);
-      if (!selectedPdfText) throw new Error("No readable text was found in this PDF.");
-      document.getElementById("fileName").textContent = file.name;
-      status.textContent = "PDF ready: " + selectedPdfText.length + " characters extracted.";
-      button.disabled = false;
-    } catch (error) {
-      status.textContent = error.message;
-      selectedPdfText = "";
-      selectedPdfName = "";
-    }
-  }
-  pdfInput.addEventListener("change", function () { handlePdf(pdfInput.files[0]); });
-  ["dragenter", "dragover"].forEach(function (eventName) {
-    dropZone.addEventListener(eventName, function (event) {
-      event.preventDefault();
-      dropZone.classList.add("drag");
-    });
-  });
-  ["dragleave", "drop"].forEach(function (eventName) {
-    dropZone.addEventListener(eventName, function (event) {
-      event.preventDefault();
-      dropZone.classList.remove("drag");
-    });
-  });
-  dropZone.addEventListener("drop", function (event) {
-    handlePdf(event.dataTransfer.files[0]);
-  });
-  document.getElementById("textTitle").addEventListener("input", updateTextProcessButton);
-  document.getElementById("pastedText").addEventListener("input", updateTextProcessButton);
-  function updateTextProcessButton() {
-    document.getElementById("processMaterial").disabled =
-      !document.getElementById("pastedText").value.trim();
-  }
-  document.getElementById("processMaterial").addEventListener("click", processUpload);
-
-  document.getElementById("flashcard").addEventListener("click", function () {
-    var material = getActiveMaterial();
-    if (!material || !material.resources || !material.resources.flashcards) return;
-    showingAnswer = !showingAnswer;
-    renderFlashcards();
-  });
-  document.getElementById("previousCard").addEventListener("click", function () { moveCard(-1); });
-  document.getElementById("nextCard").addEventListener("click", function () { moveCard(1); });
-  document.getElementById("knownCard").addEventListener("click", function () { moveCard(1); showToast("Marked for progress"); });
-  document.getElementById("reviewCard").addEventListener("click", function () { moveCard(1); showToast("Added to review"); });
-  ["flashcardMaterial", "notesMaterial", "importantQuestionsMaterial", "chatMaterial"].forEach(function (selectId) {
-    document.getElementById(selectId).addEventListener("change", function (event) {
-      activeMaterialId = event.target.value;
-      flashcardIndex = 0;
-      showingAnswer = false;
-      if (selectId === "flashcardMaterial") renderFlashcards();
-      if (selectId === "notesMaterial") renderNotes();
-      if (selectId === "importantQuestionsMaterial") renderImportantQuestions();
-      if (selectId === "chatMaterial") renderChat();
-    });
-  });
-  document.querySelectorAll(".tab").forEach(function (tab) {
-    tab.addEventListener("click", function () {
-      activeNoteTab = tab.dataset.noteTab;
-      document.querySelectorAll(".tab").forEach(function (item) { item.classList.remove("active"); });
-      tab.classList.add("active");
-      renderNotes();
-    });
-  });
-  document.getElementById("chatForm").addEventListener("submit", function (event) {
-    event.preventDefault();
-    sendChat();
-  });
-  document.getElementById("chatMessages").addEventListener("click", function (event) {
-    var button = event.target.closest("[data-question]");
-    if (button) sendChat(button.dataset.question);
-  });
-  document.getElementById("newChat").addEventListener("click", function () {
-    var material = getActiveMaterial();
-    if (!material) return;
-    chatMessages[material.id] = [];
-    save(CHAT_STORAGE, chatMessages);
-    renderChat();
-    updateStats();
-  });
-
-  document.querySelectorAll("[data-timer-mode]").forEach(function (button) {
-    button.addEventListener("click", function () { setTimerMode(button.dataset.timerMode); });
-  });
-  document.getElementById("startTimer").addEventListener("click", startTimer);
-  document.getElementById("pauseTimer").addEventListener("click", pauseTimer);
-  document.getElementById("resetTimer").addEventListener("click", resetTimer);
-  document.getElementById("timerDurationForm").addEventListener("submit", function (event) {
-    event.preventDefault();
-    var input = document.getElementById("focusDuration");
-    var error = document.getElementById("durationError");
-    var raw = input.value.trim();
-    var minutes = Number(raw);
-    error.textContent = "";
-    input.classList.remove("invalid");
-    if (!raw) error.textContent = "Enter a focus length.";
-    else if (!Number.isInteger(minutes)) error.textContent = "Use a whole number of minutes.";
-    else if (minutes < 1 || minutes > 180) error.textContent = "Choose between 1 and 180 minutes.";
-    if (error.textContent) {
-      input.classList.add("invalid");
-      return;
-    }
-    focusMinutes = minutes;
-    save("sb_minutes", focusMinutes);
-    setTimerMode("focus");
-    document.getElementById("timerStatus").textContent = "Focus length set to " + minutes + " minutes.";
-  });
-  document.getElementById("focusDuration").addEventListener("input", function () {
-    document.getElementById("durationError").textContent = "";
-    this.classList.remove("invalid");
-  });
-  document.getElementById("focusModeButton").addEventListener("click", function () {
-    focusModeActive = !focusModeActive;
-    document.body.classList.toggle("focus-active", focusModeActive);
-    this.setAttribute("aria-pressed", focusModeActive ? "true" : "false");
-    this.textContent = focusModeActive ? "Exit focus mode" : "Enter focus mode";
-  });
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && focusModeActive) {
-      focusModeActive = false;
-      document.body.classList.remove("focus-active");
-      var focusModeButton = document.getElementById("focusModeButton");
-      focusModeButton.setAttribute("aria-pressed", "false");
-      focusModeButton.textContent = "Enter focus mode";
-    }
-  });
-
-  document.querySelectorAll(".theme-option").forEach(function (button) {
-    var active = document.documentElement.getAttribute("data-theme") === button.dataset.themeChoice;
-    button.classList.toggle("active", active);
-    button.addEventListener("click", function () {
-      SBTheme.set(button.dataset.themeChoice);
-      document.querySelectorAll(".theme-option").forEach(function (item) { item.classList.remove("active"); });
-      button.classList.add("active");
-    });
-  });
-  document.getElementById("clearData").addEventListener("click", function () {
-    if (!window.confirm("Delete all materials and chats? This cannot be undone.")) return;
-    materials = [];
-    chatMessages = {};
-    activeMaterialId = null;
-    localStorage.removeItem(STORAGE);
-    localStorage.removeItem(CHAT_STORAGE);
-    localStorage.removeItem(API_COUNT);
-    refreshAll();
-    renderChat();
-    showToast("All study data deleted.");
-  });
-  document.addEventListener("click", function (event) {
-    var card = event.target.closest(".material-card");
-    if (!card) return;
-    activeMaterialId = card.dataset.materialId;
-    setView("notes");
-  });
-
-  fetch("/api/status").then(function (response) { return response.json(); }).then(function (status) {
-    var dot = document.getElementById("apiStatusDot");
-    var text = document.getElementById("apiStatusText");
-    if (status.configured) {
-      dot.className = "ok";
-      text.textContent = "Gemini connected · " + status.model;
-    } else {
-      dot.className = "error";
-      text.textContent = "Gemini not configured";
-    }
-  }).catch(function () {
-    document.getElementById("apiStatusDot").className = "error";
-    document.getElementById("apiStatusText").textContent = "Server unavailable";
-  });
-
-  refreshAll();
-  var requestedView = window.location.hash.slice(1);
-  var availableViews = ["dashboard", "focus", "materials", "flashcards", "notes", "importantNotes", "chat", "settings"];
-  setView(availableViews.indexOf(requestedView) >= 0 ? requestedView : "dashboard");
-  if (timerState.running) {
-    if (timerState.remaining === 0) {
-      finishTimer();
-    } else {
-      document.getElementById("timerStatus").textContent =
-        timerState.mode === "focus" ? "You're doing great. Stay with it." : "Enjoy your well-earned pause.";
-      timerInterval = window.setInterval(tickTimer, 1000);
-    }
-  } else {
-    renderTimer();
-  }
-})();
+refreshAll();
+const hashView = location.hash.slice(1);
+setView(CFG.views[hashView] ? hashView : "dashboard");
+if (hashView === "features" || hashView === "about") {
+  requestAnimationFrame(() => $(hashView)?.scrollIntoView());
+}
+if (timer.running) {
+  if (timer.remaining === 0) tickTimer();
+  else { $("timerStatus").textContent = timer.mode === "focus" ? "You're doing great. Stay with it." : "Enjoy your well-earned pause."; timerLoop = setInterval(tickTimer, 1000); }
+} else renderTimer();

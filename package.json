@@ -2,7 +2,7 @@
   "name": "schoolbook-ai",
   "version": "2.0.0",
   "private": true,
-  "description": "A simple AI study dashboard",
+  "description": "A focused AI study workspace that turns PDFs and notes into resources you can actually use.",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js"

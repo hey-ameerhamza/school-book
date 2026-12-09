@@ -16,14 +16,27 @@
           <h2>Appearance</h2>
           <p>Choose how SchoolBook looks on this device.</p>
           <div class="theme-options">
+            <button class="theme-option" data-theme-choice="system"><span class="theme-preview system-preview">◐</span><span>System</span></button>
             <button class="theme-option" data-theme-choice="light"><span class="theme-preview light-preview"></span><span>Light</span></button>
             <button class="theme-option" data-theme-choice="dark"><span class="theme-preview dark-preview"><img src="icons/night-mode.png" alt=""></span><span>Dark</span></button>
           </div>
         </section>
         <section class="settings-card">
           <h2>AI connection</h2>
-          <p>Gemini is called only through this server. The API key stays in the server environment.</p>
-          <div class="connection-row"><span id="apiStatusDot"></span><strong id="apiStatusText">Checking connection...</strong></div>
+          <p>Provider: Google Gemini. Your key is sent to this server only with AI requests and is never saved on the server.</p>
+          <label class="api-key-label" for="geminiApiKey">Gemini API key</label>
+          <div class="api-key-input-row">
+            <input id="geminiApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Gemini API key">
+            <button class="secondary-button" id="toggleApiKey" type="button" aria-pressed="false">Show</button>
+          </div>
+          <label class="remember-key-option"><input id="rememberApiKey" type="checkbox"> Remember on this device</label>
+          <p class="storage-notice">By default, the key is kept only for this browser tab session. Remembering it saves it in this browser's local storage, which is not a secure secret vault and may be accessible to someone using this device.</p>
+          <div class="api-key-actions">
+            <button class="primary-button" id="saveApiKey" type="button">Save API key</button>
+            <button class="secondary-button" id="testApiKey" type="button">Test connection</button>
+            <button class="danger-button" id="clearApiKey" type="button">Clear API key</button>
+          </div>
+          <div class="connection-row" role="status" aria-live="polite"><span id="apiStatusDot"></span><strong id="apiStatusText">API key has not been tested.</strong></div>
         </section>
         <section class="settings-card">
           <h2>Local data</h2>

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore the SchoolBook study workspace and its tools.">
+  <title>Gallery — SchoolBook</title>
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/public.css">
+</head>
+<body class="public-page">
+  <header class="public-header">
+    <a class="public-brand" href="index.html"><img src="icons/logo.png" alt="">SchoolBook</a>
+    <nav class="public-nav" aria-label="SchoolBook pages">
+      <a href="index.html#dashboard">Home</a><a href="index.html#features">Features</a>
+      <a href="gallery.html" aria-current="page">Gallery</a><a href="faq.html">FAQ</a>
+      <a href="team.html">Team</a><a href="index.html#about">About</a>
+    </nav>
+  </header>
+  <main class="public-main">
+    <header class="public-heading">
+      <p class="eyebrow">A look around</p>
+      <h1>SchoolBook gallery</h1>
+      <p>Screenshot placeholders are shown below. Replace each local image with a real screenshot of the running application before presenting.</p>
+    </header>
+    <section class="gallery-grid" aria-label="SchoolBook application screenshots">
+      <figure class="gallery-card"><button class="gallery-preview" type="button" data-caption="Dashboard"><img src="images/gallery-placeholder.svg" alt="Screenshot placeholder for the SchoolBook dashboard. Replace with an actual dashboard screenshot."></button><figcaption><strong>Dashboard</strong>Add a screenshot of the dashboard and recent study materials.</figcaption></figure>
+      <figure class="gallery-card"><button class="gallery-preview" type="button" data-caption="AI Chat"><img src="images/gallery-placeholder.svg" alt="Screenshot placeholder for AI Chat. Replace with an actual AI Chat screenshot."></button><figcaption><strong>AI Chat</strong>Add a screenshot of a material-based chat conversation.</figcaption></figure>
+      <figure class="gallery-card"><button class="gallery-preview" type="button" data-caption="Flashcards"><img src="images/gallery-placeholder.svg" alt="Screenshot placeholder for Flashcards. Replace with an actual Flashcards screenshot."></button><figcaption><strong>Flashcards</strong>Add a screenshot of a generated study flashcard.</figcaption></figure>
+      <figure class="gallery-card"><button class="gallery-preview" type="button" data-caption="Smart Notes"><img src="images/gallery-placeholder.svg" alt="Screenshot placeholder for Smart Notes. Replace with an actual Smart Notes screenshot."></button><figcaption><strong>Smart Notes</strong>Add a screenshot of notes, summaries, or key points.</figcaption></figure>
+      <figure class="gallery-card"><button class="gallery-preview" type="button" data-caption="Focus Timer"><img src="images/gallery-placeholder.svg" alt="Screenshot placeholder for the Focus Timer. Replace with an actual timer screenshot."></button><figcaption><strong>Focus Timer</strong>Add a screenshot of the focus timer interface.</figcaption></figure>
+      <figure class="gallery-card"><button class="gallery-preview" type="button" data-caption="Important Questions"><img src="images/gallery-placeholder.svg" alt="Screenshot placeholder for Important Questions. Replace with an actual questions screenshot."></button><figcaption><strong>Important Questions</strong>Add a screenshot of questions generated from study material.</figcaption></figure>
+      <figure class="gallery-card"><button class="gallery-preview" type="button" data-caption="Settings and themes"><img src="images/gallery-placeholder.svg" alt="Screenshot placeholder for Settings. Replace with an actual settings screenshot."></button><figcaption><strong>Settings and themes</strong>Add a screenshot showing API key settings and appearance options.</figcaption></figure>
+    </section>
+    <a class="public-back" href="index.html">← Back to dashboard</a>
+  </main>
+  <dialog class="lightbox" id="galleryLightbox" aria-label="Screenshot preview">
+    <img id="lightboxImage" src="images/gallery-placeholder.svg" alt="">
+    <div class="lightbox-caption"><span id="lightboxCaption"></span><button class="lightbox-close" id="closeLightbox" type="button">Close</button></div>
+  </dialog>
+  <footer class="public-footer">SchoolBook · A student project</footer>
+  <script src="js/gallery.js"></script>
+</body>
+</html>

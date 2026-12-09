@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">SchoolBook screenshot placeholder</title>
+  <desc id="desc">Replace this local placeholder with a real screenshot of the SchoolBook application.</desc>
+  <rect width="1280" height="720" fill="#f3f6fb"/>
+  <rect x="95" y="72" width="1090" height="576" rx="18" fill="#fff" stroke="#dce3ee" stroke-width="3"/>
+  <rect x="95" y="72" width="220" height="576" rx="18" fill="#f8f9fc"/>
+  <path d="M315 72v576" stroke="#e1e6ef" stroke-width="3"/>
+  <circle cx="152" cy="126" r="18" fill="#dbe7fb"/>
+  <rect x="182" y="117" width="88" height="16" rx="8" fill="#b9c9e2"/>
+  <rect x="133" y="181" width="140" height="32" rx="8" fill="#eaf1fc"/>
+  <rect x="133" y="231" width="120" height="12" rx="6" fill="#dce3ed"/>
+  <rect x="133" y="265" width="135" height="12" rx="6" fill="#dce3ed"/>
+  <rect x="133" y="299" width="105" height="12" rx="6" fill="#dce3ed"/>
+  <rect x="133" y="333" width="128" height="12" rx="6" fill="#dce3ed"/>
+  <rect x="353" y="112" width="310" height="34" rx="8" fill="#e6edf8"/>
+  <rect x="353" y="177" width="760" height="196" rx="14" fill="#f8fafe" stroke="#e1e6ef" stroke-width="2"/>
+  <rect x="387" y="211" width="310" height="20" rx="10" fill="#d6e0ef"/>
+  <rect x="387" y="251" width="650" height="13" rx="6" fill="#e2e8f1"/>
+  <rect x="387" y="281" width="600" height="13" rx="6" fill="#e2e8f1"/>
+  <rect x="387" y="311" width="520" height="13" rx="6" fill="#e2e8f1"/>
+  <rect x="353" y="403" width="230" height="160" rx="12" fill="#f8fafe" stroke="#e1e6ef" stroke-width="2"/>
+  <rect x="606" y="403" width="230" height="160" rx="12" fill="#f8fafe" stroke="#e1e6ef" stroke-width="2"/>
+  <rect x="859" y="403" width="254" height="160" rx="12" fill="#f8fafe" stroke="#e1e6ef" stroke-width="2"/>
+  <text x="640" y="610" fill="#63738c" font-family="Arial,sans-serif" font-size="24" font-weight="700" text-anchor="middle">SCREENSHOT PLACEHOLDER — REPLACE WITH A REAL APP SCREEN</text>
+</svg>
