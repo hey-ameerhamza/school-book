@@ -1,7 +1,7 @@
 # SchoolBook
 **A focused AI study workspace that turns PDFs and notes into resources you can actually use.**
 
-SchoolBook is a student-built study assistant. Add a text-based PDF or paste notes, then use the resulting summaries, flashcards, questions, and material-aware chat to study.
+SchoolBook is a student-built study assistant. Add a text-based PDF or paste notes, then use the resulting summaries, flashcards, questions, and material-aware chat to study. All of your study material in one place in a neat and organised manner.
 
 ## Features
 
@@ -13,6 +13,7 @@ SchoolBook is a student-built study assistant. Add a text-based PDF or paste not
 - Choose System, Light, or Dark appearance
 - Store study materials and chat history in this browser
 - Browse the FAQ, project team, and application gallery
+- Make all your study notes in one place with flashcards and help from AI.
 
 ## Technology
 
