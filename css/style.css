@@ -388,3 +388,18 @@ body.focus-active .focus-intro{max-width:980px;margin:4px auto 22px}
   .focus-stat-card{padding:16px}
   .focus-stat-card>strong{font-size:25px}
 }
+
+#dashboardView .welcome-card{min-height:260px;border-radius:4px;background:var(--surface)}
+#dashboardView .welcome-card h2{margin-top:0}
+#dashboardView .stats-card{padding:8px 0 8px 22px;border:0;border-left:1px solid var(--border);border-radius:0;background:transparent}
+#dashboardView .section-label{letter-spacing:0;text-transform:none;font-size:12px}
+#dashboardView .stat-icon,#dashboardView .quick-icon{width:28px;height:28px;border-radius:3px;background:transparent}
+#dashboardView .quick-card{border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent}
+#dashboardView .quick-card:hover{border-color:var(--border);background:var(--surface-soft);box-shadow:none}
+#dashboardView .material-card{border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;transition:none}
+#dashboardView .material-card:hover{transform:none;border-color:var(--border);box-shadow:none;background:var(--surface-soft)}
+#dashboardView .primary-button{border-radius:4px}
+
+@media(max-width:1100px){
+  #dashboardView .stats-card{padding:0;border:0;background:transparent}
+}
